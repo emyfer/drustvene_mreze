@@ -1,32 +1,38 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const { Pool } = require('pg');
-require('dotenv').config();
+
+const errorHandler = require('./middleware/error');
+
+const usersRouter        = require('./routes/users');
+const groupsRouter       = require('./routes/groups');
+const eventsRouter       = require('./routes/events');
+const notificationsRouter = require('./routes/notifications');
+const tagsRouter         = require('./routes/tags');
 
 const app = express();
 
+// ── Globalni middleware ───────────────────────────────────────────────────────
 app.use(cors());
 app.use(express.json());
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-});
+// ── Rute ─────────────────────────────────────────────────────────────────────
+app.use('/api/users',         usersRouter);
+app.use('/api/groups',        groupsRouter);
+app.use('/api/events',        eventsRouter);
+app.use('/api/notifications', notificationsRouter);
+app.use('/api/tags',          tagsRouter);
 
-// testiranje konekcije sa bazom
-app.get('/api/db-test', async (req, res) => {
-  try {
-    const result = await pool.query('SELECT NOW()');
-    res.json({ connected: true, serverTime: result.rows[0].now });
-  } catch (err) {
-    console.error('Database error:', err);
-    res.status(500).json({ connected: false, error: err.message });
-  }
-});
+// Tagovi na događajima i interesi dostupni i kroz /api prefiks bez /tags
+// (tagsRouter ih registrira pod /events/:eventId/tags i /interests/me)
 
-app.get('/', (req, res) => {
-  res.send('Backend is running!');
-});
+// Health check
+app.get('/api/health', (req, res) => res.json({ ok: true }));
+
+// ── Error handler mora biti zadnji ────────────────────────────────────────────
+app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+app.listen(PORT, () => {
+  console.log(`Server pokrenut na portu ${PORT} (${process.env.NODE_ENV || 'development'})`);
+});

@@ -1,22 +1,30 @@
+@import "tailwindcss";
 
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
+@theme {
+  --color-primary-50:  #eff6ff;
+  --color-primary-100: #dbeafe;
+  --color-primary-200: #bfdbfe;
+  --color-primary-500: #3b82f6;
+  --color-primary-600: #2563eb;
+  --color-primary-700: #1d4ed8;
+
+  --font-sans: 'Inter', system-ui, sans-serif;
 }
 
-body {
-    font-family: Arial, sans-serif;
-    min-height: 100vh;
+/* Mobilni: 16px u poljima sprjecava automatski zoom na iOS-u pri fokusu */
+@media (max-width: 639px) {
+  input, select, textarea { font-size: 16px !important; }
 }
 
-.welcome {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    text-align: center;
-    padding: 2rem;
-    gap: 1rem;
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: hidden; }
+
+/* Sve što je klikabilno ima pointer (Tailwind 4 preflight ga za gumbe vraća na default) */
+button, [role="button"], a[href], summary, select,
+input[type="checkbox"], input[type="radio"], input[type="submit"], input[type="button"],
+input[type="datetime-local"], label[for] {
+  cursor: pointer;
+}
+button:disabled, input:disabled, select:disabled {
+  cursor: not-allowed;
 }

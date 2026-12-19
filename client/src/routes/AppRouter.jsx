@@ -1,15 +1,33 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from '../context/AuthContext';
+import ProtectedRoute from '../components/ProtectedRoute';
 
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import Welcome from '../pages/Welcome';
+import Login    from '../pages/Login';
+import Register from '../pages/Register';
+import Events   from '../pages/Events';
+import Groups   from '../pages/Groups';
+import Me       from '../pages/Me';
 
-function AppRouter() {
-    return (
-        <BrowserRouter>
-            <Routes>
-                <Route path="/" element={<Welcome />} />
-            </Routes>
-        </BrowserRouter>
-    );
+export default function AppRouter() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          {/* Javne rute */}
+          <Route path="/login"    element={<Login />} />
+          <Route path="/register" element={<Register />} />
+
+          {/* Zaštićene rute — Navbar + layout unutar ProtectedRoute */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="/events" element={<Events />} />
+            <Route path="/groups" element={<Groups />} />
+            <Route path="/me"     element={<Me />} />
+          </Route>
+
+          {/* Fallback */}
+          <Route path="*" element={<Navigate to="/events" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  );
 }
-
-export default AppRouter;

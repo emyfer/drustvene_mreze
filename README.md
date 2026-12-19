@@ -1,0 +1,97 @@
+# Društvene mreže (Druženja)
+
+Aplikacija za organizaciju druženja: događaji, grupe, glasanje, komentari i obavijesti.
+
+- **backend/**: Node.js + Express + PostgreSQL (port 5000)
+- **client/**: React + Vite + Tailwind (port 5173)
+- **schema.sql**: cijela shema baze
+
+## Preduvjeti
+
+- Node.js 20 ili noviji
+- PostgreSQL 15 ili noviji (razvijeno na 18) s ekstenzijom `citext` (dolazi s PostgreSQL-om)
+
+## 1. Baza podataka
+
+Shema je namijenjena **praznoj bazi**. Ako baza već postoji, obriši je ili stvori novu.
+
+### Preko pgAdmina
+
+1. Desni klik na **Databases → Create → Database…**
+2. Naziv `drustvene_mreze`, a na kartici **Definition** postavi Encoding `UTF8`, Template `template0`, Collation i Character type `C`.
+3. Desni klik na novu bazu → **Query Tool** → otvori `schema.sql` (ikona mape) → pokreni (F5).
+
+### Preko psql-a
+
+```powershell
+psql -U postgres -c "CREATE DATABASE drustvene_mreze ENCODING 'UTF8' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'"
+psql -U postgres -d drustvene_mreze -f schema.sql
+```
+
+`CREATE EXTENSION citext` u shemi traži dovoljne ovlasti (superuser, npr. `postgres`).
+
+## 2. Backend
+
+```powershell
+cd backend
+npm install
+copy .env.example .env
+```
+
+U `backend/.env` postavi:
+
+| Varijabla | Opis |
+|---|---|
+| `DATABASE_URL` | npr. `postgresql://postgres:LOZINKA@localhost:5432/drustvene_mreze` |
+| `JWT_SECRET` | dugi nasumični niz (npr. `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`) |
+| `JWT_EXPIRES_IN` | trajanje prijave, zadano `7d` |
+| `PORT` | zadano `5000` |
+| `NODE_ENV` | `development` ili `production` (u produkciji se za bazu uključuje SSL) |
+
+Pokretanje:
+
+```powershell
+npm run dev     # s automatskim restartom (nodemon)
+npm start       # bez restarta
+```
+
+Provjera: `http://localhost:5000/api/health` treba vratiti `{"ok":true}`.
+
+## 3. Frontend
+
+```powershell
+cd client
+npm install
+```
+
+U `client/.env` postavi adresu backenda:
+
+```
+VITE_API_URL=http://localhost:5000
+```
+
+Pokretanje:
+
+```powershell
+npm run dev       # razvojni poslužitelj na http://localhost:5173
+npm run build     # produkcijski build u client/dist
+npm run preview   # lokalni pregled builda
+```
+
+Nakon izmjene `.env` datoteke Vite treba restartati.
+
+## Pristup s mobitela (ista Wi-Fi mreža)
+
+1. Saznaj IP računala (`ipconfig`, IPv4 adresa Wi-Fi adaptera), npr. `192.168.1.2`.
+2. U `client/.env` postavi `VITE_API_URL=http://192.168.1.2:5000` i restartaj `npm run dev`. Vite je već podešen da sluša na svim sučeljima (`server.host: true`).
+3. Dopusti portove u Windows vatrozidu (PowerShell kao administrator):
+   ```powershell
+   New-NetFirewallRule -DisplayName "Dev 5173,5000" -Direction Inbound -Protocol TCP -LocalPort 5173,5000 -Action Allow -Profile Public,Private
+   ```
+4. Na mobitelu otvori `http://192.168.1.2:5173`.
+
+## Napomene
+
+- Nema cron jobova. Potvrda događaja (kad skupi dovoljno glasova „yes”) radi se triggerom u bazi, a status „Završeno” izvodi se pri čitanju. Jedino `create_event_reminders()` (podsjetnici) zahtijeva periodično pozivanje, a trenutno ga nitko ne poziva.
+- Ako događaju nije zadan kraj, uzima se početak + 3 sata.
+- `.env` datoteke ne spremaj u git.
