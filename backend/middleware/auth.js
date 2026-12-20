@@ -12,10 +12,7 @@ function auth(req, res, next) {
 
   const token = header.slice(7);
   try {
-    const payload = jwt.verify(
-      token,
-      process.env.JWT_SECRET || "privremeni-test-secret",
-    );
+    const payload = jwt.verify(token, process.env.JWT_SECRET);
     req.user = { id: payload.sub, email: payload.email };
     next();
   } catch (err) {

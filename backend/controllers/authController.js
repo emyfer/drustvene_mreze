@@ -4,11 +4,9 @@ const pool = require("../db/pool");
 const CLIENT_URL = () => process.env.CLIENT_URL || "http://localhost:5173";
 
 function signToken(userId, email) {
-  return jwt.sign(
-    { sub: userId, email },
-    process.env.JWT_SECRET || "privremeni-test-secret",
-    { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
-  );
+  return jwt.sign({ sub: userId, email }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || "7d",
+  });
 }
 
 // Generira slobodan username (3-30 znakova, [a-zA-Z0-9_]) iz e-maila/imena.

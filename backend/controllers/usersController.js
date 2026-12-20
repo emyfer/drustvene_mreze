@@ -5,11 +5,9 @@ const pool = require("../db/pool");
 const SALT_ROUNDS = 12;
 
 function signToken(userId, email) {
-  return jwt.sign(
-    { sub: userId, email },
-    process.env.JWT_SECRET || "privremeni-test-secret",
-    { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
-  );
+  return jwt.sign({ sub: userId, email }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || "7d",
+  });
 }
 
 // POST /api/users/register
