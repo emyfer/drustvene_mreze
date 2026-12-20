@@ -95,17 +95,11 @@ app.get('/auth/google/callback',
     failureRedirect: `${process.env.CLIENT_URL || 'http://localhost:5173'}/?auth=failed`,
   }),
   (req, res) => {
-    req.session.save((err) => {
-      if (err) return res.redirect(`${process.env.CLIENT_URL || 'http://localhost:5173'}/?auth=failed`);
-
-      const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
-      res.redirect(`${clientUrl}/?auth=success`);
-    });
+    res.redirect(process.env.CLIENT_URL || 'http://localhost:5173');
   }
 );
 
 app.get('/api/auth/me', (req, res) => {
-  res.set('Cache-Control', 'no-store');
   if (!req.user) return res.status(401).json({ user: null });
   res.json({ user: req.user });
 });
