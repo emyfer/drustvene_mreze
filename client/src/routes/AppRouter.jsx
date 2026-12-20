@@ -6,10 +6,15 @@ function AppRouter() {
     return (
         <BrowserRouter>
             <Routes>
-                <Route path="/" element={<Welcome />} />
+                <Route
+                    path="/"
+                    element={<Welcome user={user} setUser={setUser} />}
+                />
             </Routes>
         </BrowserRouter>
     );
 }
 
 export default AppRouter;
+
+
