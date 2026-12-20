@@ -1,8 +1,7 @@
-
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Welcome from '../pages/Welcome';
 
-function AppRouter() {
+function AppRouter({ user, setUser }) {
     return (
         <BrowserRouter>
             <Routes>
