@@ -27,16 +27,24 @@ async function assertCanSee(eventId, userId) {
   }
 }
 
-/** Provjeri da je korisnik kreator događaja. */
-async function assertIsCreator(eventId, userId) {
+/**
+ * Provjeri smije li korisnik uređivati/brisati događaj i vrati ga.
+ * Smije kreator, a automatski prijedlog (is_auto) i svaki član njegove grupe.
+ */
+async function assertCanModify(eventId, userId) {
   const { rows } = await pool.query(
-    'SELECT created_by FROM events WHERE id = $1 AND deleted_at IS NULL',
-    [eventId]
+    `SELECT e.*,
+            EXISTS (SELECT 1 FROM group_members gm
+                    WHERE gm.group_id = e.group_id AND gm.user_id = $2) AS is_member
+     FROM events e WHERE e.id = $1 AND e.deleted_at IS NULL`,
+    [eventId, userId]
   );
-  if (!rows[0]) { const e = new Error('Druženje nije pronađeno.'); e.status = 404; throw e; }
-  if (rows[0].created_by !== userId) {
+  const ev = rows[0];
+  if (!ev) { const e = new Error('Druženje nije pronađeno.'); e.status = 404; throw e; }
+  if (ev.created_by !== userId && !(ev.is_auto && ev.is_member)) {
     const e = new Error('Samo kreator može izmijeniti ovo druženje.'); e.status = 403; throw e;
   }
+  return ev;
 }
 
 // ── Popis i pretraga ──────────────────────────────────────────────────────────
@@ -49,7 +57,7 @@ async function listEvents(req, res, next) {
     let query = `
       SELECT e.id, e.title, e.description, e.starts_at, e.ends_at,
              e.timezone, e.location_name, e.address, e.status,
-             e.min_participants, e.price_cents,
+             e.min_participants, e.price_cents, e.is_auto,
              event_effective_end(e.starts_at, e.ends_at) AS effective_ends_at,
              event_effective_status(e.status, e.starts_at, e.ends_at) AS effective_status,
              e.group_id, e.created_by, e.created_at,
@@ -219,17 +227,30 @@ async function createEvent(req, res, next) {
   }
 }
 
+// Polja čija promjena kod automatskog prijedloga briše glasove
+const AUTO_TRACKED = [
+  'title', 'description', 'starts_at', 'ends_at', 'timezone',
+  'location_name', 'address', 'status', 'min_participants', 'price_cents',
+];
+const norm = (v) => (v instanceof Date ? v.getTime() : v ?? null);
+const sameValue = (a, b) => norm(a) === norm(b);
+
 // PATCH /api/events/:id
+// Automatski prijedlog smije urediti svaki član grupe. Ako se nešto stvarno promijeni,
+// glasovi se brišu, status se vraća na 'proposed' (osim ako je otkazan),
+// a ostali članovi dobivaju obavijest 'event_auto_updated'.
 async function updateEvent(req, res, next) {
+  const client = await pool.connect();
   try {
-    await assertIsCreator(req.params.id, req.user.id);
+    const before = await assertCanModify(req.params.id, req.user.id);
 
     const {
       title, description, starts_at, ends_at, timezone,
       location_name, address, status, min_participants, price_cents,
     } = req.body;
 
-    const { rows } = await pool.query(
+    await client.query('BEGIN');
+    const { rows } = await client.query(
       `UPDATE events SET
          title           = COALESCE($1,  title),
          description     = COALESCE($2,  description),
@@ -250,16 +271,44 @@ async function updateEvent(req, res, next) {
         req.params.id,
       ]
     );
-    res.json(rows[0]);
+    let event = rows[0];
+
+    const changed = before.is_auto && AUTO_TRACKED.some((k) => !sameValue(before[k], event[k]));
+    if (changed) {
+      await client.query('DELETE FROM event_votes WHERE event_id = $1', [event.id]);
+      if (event.status !== 'cancelled' && event.status !== 'proposed') {
+        ({ rows: [event] } = await client.query(
+          `UPDATE events SET status = 'proposed' WHERE id = $1 RETURNING *`, [event.id]
+        ));
+      }
+      await client.query(
+        `INSERT INTO notifications (user_id, type, actor_id, event_id, group_id, payload)
+         SELECT m.user_id, 'event_auto_updated', $2::uuid, $1::uuid, $3::uuid,
+                jsonb_build_object(
+                  'title', $4::text,
+                  'starts_at', $5::timestamptz,
+                  'actor_name', (SELECT display_name FROM users WHERE id = $2::uuid),
+                  'group_name', (SELECT name FROM groups WHERE id = $3::uuid)
+                )
+         FROM group_members m
+         WHERE m.group_id = $3::uuid AND m.user_id <> $2::uuid`,
+        [event.id, req.user.id, event.group_id, event.title, event.starts_at]
+      );
+    }
+    await client.query('COMMIT');
+    res.json(event);
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     next(err);
+  } finally {
+    client.release();
   }
 }
 
 // DELETE /api/events/:id — soft delete
 async function deleteEvent(req, res, next) {
   try {
-    await assertIsCreator(req.params.id, req.user.id);
+    await assertCanModify(req.params.id, req.user.id);
 
     const { rowCount } = await pool.query(
       `UPDATE events SET deleted_at = now()

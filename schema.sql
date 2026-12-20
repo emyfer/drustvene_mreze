@@ -95,6 +95,10 @@ CREATE TABLE events (
   -- NULL = besplatno. Prikazuje se uz druženje kao "Cijena: 10,00 EUR".
   price_cents           integer CHECK (price_cents > 0),
 
+  -- true = druženje je automatski predložila aplikacija (created_by je tada NULL);
+  -- smiju ga uređivati i brisati svi članovi grupe
+  is_auto               boolean NOT NULL DEFAULT false,
+
   created_at            timestamptz NOT NULL DEFAULT now(),
   updated_at            timestamptz NOT NULL DEFAULT now(),
   deleted_at            timestamptz,
@@ -222,6 +226,12 @@ CREATE TABLE push_subscriptions (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX push_subscriptions_user_idx ON push_subscriptions (user_id);
+
+-- Zadnje pokretanje dnevnih poslova (npr. automatski prijedlozi druženja)
+CREATE TABLE scheduled_jobs (
+  name         text PRIMARY KEY,
+  last_run_on  date NOT NULL
+);
 
 -- =====================================================================
 -- Pravila vidljivosti na jednom mjestu

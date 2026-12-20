@@ -95,6 +95,7 @@ Nakon izmjene `.env` datoteke Vite treba restartati.
 ## Napomene
 
 - **PWA i push obavijesti:** aplikacija je instalabilna (manifest + `client/public/sw.js`). Push radi samo preko HTTPS-a (ili na `localhost`). Backend treba `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` i `VAPID_SUBJECT`; ključeve generiraj s `npx web-push generate-vapid-keys` u `backend/`. Bez njih je push isključen. Korisnik ga uključuje na stranici **Moj profil**. Backend svakih 15 s šalje nove retke iz `notifications` (`push_sent_at IS NULL`). Privremene ikone se generiraju s `node scripts/generate-icons.mjs` u `client/`.
+- **Automatski prijedlozi druženja** (`backend/services/autoEvents.js`): jednom dnevno, nakon 9 h po zagrebačkom vremenu, svaka grupa s barem 2 člana koja u sljedećih 7 dana nema nijedno druženje (osim otkazanih) dobiva prijedlog. Dan u tjednu, vrijeme i lokacija uzimaju se iz dosadašnjih druženja grupe (zadano petak 19:00). Takvo druženje (`events.is_auto`) smije urediti ili obrisati svaki član grupe. Ako se uredi, glasovi se brišu, a ostali članovi dobivaju obavijest. Postojeća baza treba migraciju `migrations/002_auto_events.sql`.
 - Nema cron jobova. Potvrda događaja (kad skupi dovoljno glasova „yes”) radi se triggerom u bazi, a status „Završeno” izvodi se pri čitanju. Jedino `create_event_reminders()` (podsjetnici) zahtijeva periodično pozivanje, a trenutno ga nitko ne poziva.
 - Ako događaju nije zadan kraj, uzima se početak + 3 sata.
 - `.env` datoteke ne spremaj u git.

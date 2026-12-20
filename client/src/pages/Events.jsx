@@ -79,9 +79,9 @@ function EventCard({ event, onClick }) {
           <span className="text-yellow-600 font-medium">? {event.maybe_count ?? 0}</span>
           <span className="text-red-500 font-medium">✗ {event.no_count ?? 0}</span>
         </div>
-        {event.creator_username && (
-          <span className="text-gray-400">@{event.creator_username}</span>
-        )}
+        {event.is_auto
+          ? <span className="text-gray-400">🤖 Automatski prijedlog</span>
+          : event.creator_username && <span className="text-gray-400">@{event.creator_username}</span>}
       </div>
     </button>
   );
@@ -153,7 +153,8 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
     }
   }
 
-  const isCreator = user && event && event.created_by === user.id;
+  // Automatski prijedlog smije uređivati svaki član (grupni događaj ionako vide samo članovi)
+  const isCreator = user && event && (event.created_by === user.id || event.is_auto);
 
   return (
     <>
@@ -168,9 +169,9 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
               <h2 className="font-bold text-lg text-gray-900 leading-tight break-words">
                 {loading ? 'Učitavanje…' : event?.title}
               </h2>
-              {event?.creator_username && (
-                <p className="text-xs text-gray-400 mt-0.5">@{event.creator_username}</p>
-              )}
+              {event?.is_auto
+                ? <p className="text-xs text-gray-400 mt-0.5">🤖 Automatski prijedlog: svaki član grupe ga može urediti ili obrisati</p>
+                : event?.creator_username && <p className="text-xs text-gray-400 mt-0.5">@{event.creator_username}</p>}
             </div>
             <div className="flex items-center gap-3 shrink-0">
               {isCreator && (
@@ -351,6 +352,11 @@ function EditEventModal({ event, onClose, onSave }) {
 
         <div className="overflow-y-auto flex-1 p-5">
           {error && <p className="mb-4 text-red-600 text-sm">{error}</p>}
+          {event.is_auto && (
+            <p className="mb-4 text-sm text-yellow-800 bg-yellow-100 rounded-lg px-3 py-2">
+              Ovo je automatski prijedlog. Ako ga promijeniš, svi dosadašnji glasovi se brišu, a članovi grupe dobivaju obavijest.
+            </p>
+          )}
 
           <form onSubmit={submit} className="space-y-4">
             <div>

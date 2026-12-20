@@ -12,6 +12,7 @@ const eventsRouter = require("./routes/events");
 const notificationsRouter = require("./routes/notifications");
 const tagsRouter = require("./routes/tags");
 const { startPushWorker } = require("./services/push");
+const { startAutoEventsWorker } = require("./services/autoEvents");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -40,6 +41,7 @@ app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use(errorHandler);
 
 startPushWorker();
+startAutoEventsWorker();
 
 app.listen(PORT, () => {
   console.log(

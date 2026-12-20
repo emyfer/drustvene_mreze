@@ -41,7 +41,18 @@ function buildMessage(n) {
     }
     case 'event_new_group': {
       const group = n.payload?.group_name || 'grupi';
+      if (n.payload?.auto) {
+        return { title: `Prijedlog druženja u grupi ${group}`, body: `${title}${when ? ` (${when})` : ''}. Glasaj dolaziš li.` };
+      }
       return { title: `Novi događaj u grupi ${group}`, body: `${title}${when ? ` (${when})` : ''}` };
+    }
+    case 'event_auto_updated': {
+      const group = n.payload?.group_name || 'grupi';
+      const who = n.payload?.actor_name || 'Netko';
+      return {
+        title: `Prijedlog u grupi ${group} je promijenjen`,
+        body: `${who} je uredio ${title}${when ? ` (${when})` : ''}. Glasovi su poništeni, glasaj ponovno.`,
+      };
     }
     case 'group_invitation': {
       const group = n.payload?.group_name || 'grupu';
