@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import ThemeToggle from './ThemeToggle';
 
 const linkClass = ({ isActive }) =>
   `text-sm font-medium transition-colors ${
@@ -34,6 +35,7 @@ export default function Navbar() {
           <NavLink to="/me" className={args => `${linkClass(args)} truncate max-w-[5.5rem] sm:max-w-none`}>
             {user?.display_name}
           </NavLink>
+          <ThemeToggle />
           <button
             onClick={handleLogout}
             className="text-sm text-gray-500 hover:text-red-600 transition-colors shrink-0"
