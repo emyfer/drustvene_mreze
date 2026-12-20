@@ -5,37 +5,44 @@ const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 function App() {
   const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
-    const fetchMe = () => {
-      fetch(`${baseUrl}/api/auth/me`, {
-        credentials: 'include',
-        cache: 'no-store',
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => setUser(data?.user ?? null))
-        .catch(() => setUser(null));
+    let active = true;
+
+    const refreshUser = async () => {
+      try {
+        const response = await fetch(`${baseUrl}/api/auth/me`, {
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        const data = response.ok ? await response.json() : null;
+        if (active) setUser(data?.user ?? null);
+      } catch {
+        if (active) setUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
     };
 
-    fetchMe();
+    refreshUser();
 
-    const onFocusOrShow = () => fetchMe();
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') fetchMe();
-    };
-
-    window.addEventListener('focus', onFocusOrShow);
-    window.addEventListener('pageshow', onFocusOrShow);
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', refreshUser);
+    window.addEventListener('pageshow', refreshUser);
 
     return () => {
-      window.removeEventListener('focus', onFocusOrShow);
-      window.removeEventListener('pageshow', onFocusOrShow);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      active = false;
+      window.removeEventListener('focus', refreshUser);
+      window.removeEventListener('pageshow', refreshUser);
     };
   }, []);
 
-  return <AppRouter user={user} setUser={setUser} />;
+  return (
+    <AppRouter
+      user={authLoading ? null : user}
+      setUser={setUser}
+    />
+  );
 }
 
 export default App;
