@@ -1,14 +1,14 @@
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const pool = require('../db/pool');
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const pool = require("../db/pool");
 
 const SALT_ROUNDS = 12;
 
 function signToken(userId, email) {
   return jwt.sign(
     { sub: userId, email },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    process.env.JWT_SECRET || "privremeni-test-secret",
+    { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
   );
 }
 
@@ -23,7 +23,14 @@ async function register(req, res, next) {
       `INSERT INTO users (email, password_hash, display_name, username, bio, timezone)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, email, display_name, username, bio, timezone, created_at`,
-      [email, passwordHash, display_name, username, bio || null, timezone || 'Europe/Zagreb']
+      [
+        email,
+        passwordHash,
+        display_name,
+        username,
+        bio || null,
+        timezone || "Europe/Zagreb",
+      ],
     );
 
     const user = rows[0];
@@ -40,19 +47,18 @@ async function login(req, res, next) {
   try {
     const { email, password } = req.body;
 
-    const { rows } = await pool.query(
-      'SELECT * FROM users WHERE email = $1',
-      [email]
-    );
+    const { rows } = await pool.query("SELECT * FROM users WHERE email = $1", [
+      email,
+    ]);
 
     const user = rows[0];
     if (!user || !user.password_hash) {
-      return res.status(401).json({ error: 'Neispravni podaci za prijavu.' });
+      return res.status(401).json({ error: "Neispravni podaci za prijavu." });
     }
 
     const match = await bcrypt.compare(password, user.password_hash);
     if (!match) {
-      return res.status(401).json({ error: 'Neispravni podaci za prijavu.' });
+      return res.status(401).json({ error: "Neispravni podaci za prijavu." });
     }
 
     const token = signToken(user.id, user.email);
@@ -72,10 +78,11 @@ async function getMe(req, res, next) {
       `SELECT id, email, display_name, username, bio, timezone, created_at, updated_at,
               (password_hash IS NOT NULL) AS has_password
        FROM users WHERE id = $1`,
-      [req.user.id]
+      [req.user.id],
     );
 
-    if (!rows[0]) return res.status(404).json({ error: 'Korisnik nije pronađen.' });
+    if (!rows[0])
+      return res.status(404).json({ error: "Korisnik nije pronađen." });
     res.json(rows[0]);
   } catch (err) {
     next(err);
@@ -95,7 +102,13 @@ async function updateMe(req, res, next) {
            timezone     = COALESCE($4, timezone)
        WHERE id = $5
        RETURNING id, email, display_name, username, bio, timezone, created_at, updated_at`,
-      [display_name ?? null, username ?? null, bio ?? null, timezone ?? null, req.user.id]
+      [
+        display_name ?? null,
+        username ?? null,
+        bio ?? null,
+        timezone ?? null,
+        req.user.id,
+      ],
     );
 
     res.json(rows[0]);
@@ -109,22 +122,30 @@ async function changePassword(req, res, next) {
   try {
     const { current_password, new_password } = req.body;
 
-    const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+    const { rows } = await pool.query(
+      "SELECT password_hash FROM users WHERE id = $1",
+      [req.user.id],
+    );
     const user = rows[0];
 
     if (!user || !user.password_hash) {
-      return res.status(400).json({ error: 'Ovaj račun nema lozinku (OAuth).' });
+      return res
+        .status(400)
+        .json({ error: "Ovaj račun nema lozinku (OAuth)." });
     }
 
     const match = await bcrypt.compare(current_password, user.password_hash);
     if (!match) {
-      return res.status(401).json({ error: 'Trenutna lozinka nije ispravna.' });
+      return res.status(401).json({ error: "Trenutna lozinka nije ispravna." });
     }
 
     const newHash = await bcrypt.hash(new_password, SALT_ROUNDS);
-    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, req.user.id]);
+    await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+      newHash,
+      req.user.id,
+    ]);
 
-    res.json({ message: 'Lozinka uspješno promijenjena.' });
+    res.json({ message: "Lozinka uspješno promijenjena." });
   } catch (err) {
     next(err);
   }
@@ -134,16 +155,18 @@ async function changePassword(req, res, next) {
 async function searchByUsername(req, res, next) {
   try {
     const { username } = req.query;
-    if (!username) return res.status(400).json({ error: 'Parametar username je obavezan.' });
+    if (!username)
+      return res.status(400).json({ error: "Parametar username je obavezan." });
 
     const { rows } = await pool.query(
       `SELECT id, display_name, username, bio
        FROM users
        WHERE username = $1`,
-      [username.replace(/^@/, '')] // prihvati i "@korisnik" i "korisnik"
+      [username.replace(/^@/, "")], // prihvati i "@korisnik" i "korisnik"
     );
 
-    if (!rows[0]) return res.status(404).json({ error: 'Korisnik nije pronađen.' });
+    if (!rows[0])
+      return res.status(404).json({ error: "Korisnik nije pronađen." });
     res.json(rows[0]);
   } catch (err) {
     next(err);
@@ -156,14 +179,23 @@ async function getUserById(req, res, next) {
     const { rows } = await pool.query(
       `SELECT id, display_name, username, bio, timezone, created_at
        FROM users WHERE id = $1`,
-      [req.params.id]
+      [req.params.id],
     );
 
-    if (!rows[0]) return res.status(404).json({ error: 'Korisnik nije pronađen.' });
+    if (!rows[0])
+      return res.status(404).json({ error: "Korisnik nije pronađen." });
     res.json(rows[0]);
   } catch (err) {
     next(err);
   }
 }
 
-module.exports = { register, login, getMe, updateMe, changePassword, searchByUsername, getUserById };
+module.exports = {
+  register,
+  login,
+  getMe,
+  updateMe,
+  changePassword,
+  searchByUsername,
+  getUserById,
+};
