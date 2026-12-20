@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -64,6 +64,7 @@ function EventCard({ event, onClick }) {
       </p>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-400">
+        {event.group_name && <span className="font-medium text-indigo-500">👥 {event.group_name}</span>}
         <span>📅 {formatDate(event.starts_at)}</span>
         <span>🏁 {formatDate(end.iso)}{end.estimated && ' (procjena)'}</span>
         {event.location_name && <span>📍 {event.location_name}</span>}
@@ -97,6 +98,7 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
   const [loading,  setLoading]  = useState(true);
   const [voting,   setVoting]   = useState(false);
   const [editing,  setEditing]  = useState(false);
+  const [voters,   setVoters]   = useState([]);
   const [error,    setError]    = useState('');
 
   useEffect(() => {
@@ -104,8 +106,9 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
     Promise.all([
       api.get(`/api/events/${eventId}`),
       api.get(`/api/events/${eventId}/comments`),
+      api.get(`/api/events/${eventId}/votes`),
     ])
-      .then(([ev, cm]) => { setEvent(ev); setComments(cm); })
+      .then(([ev, cm, vt]) => { setEvent(ev); setComments(cm); setVoters(vt); })
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
   }, [eventId]);
@@ -114,8 +117,13 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
     setVoting(true);
     try {
       await api.put(`/api/events/${eventId}/vote`, { choice });
-      const updated = await api.get(`/api/events/${eventId}`);
+      const [updated, vt] = await Promise.all([
+        api.get(`/api/events/${eventId}`),
+        api.get(`/api/events/${eventId}/votes`),
+      ]);
       setEvent(updated);
+      setVoters(vt);
+      onUpdate(updated); // glasanje može promijeniti status, osvježi listu
     } catch (err) {
       setError(err.message);
     } finally {
@@ -236,6 +244,20 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
                     <span className="text-yellow-600 font-medium">? {event.maybe_count ?? 0}</span>
                     <span className="text-red-500 font-medium">✗ {event.no_count ?? 0}</span>
                   </div>
+                  {voters.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      {VOTE_CHOICES.map(v => {
+                        const list = voters.filter(x => x.vote === v.value);
+                        if (!list.length) return null;
+                        return (
+                          <div key={v.value} className="text-xs">
+                            <span className="font-medium text-gray-600">{v.label} ({list.length}): </span>
+                            <span className="text-gray-700">{list.map(x => x.display_name).join(', ')}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Komentari */}
@@ -553,6 +575,78 @@ function CreateEventModal({ onClose, onCreate }) {
 
 // ── Glavna stranica ───────────────────────────────────────────────────────────
 
+// ── Filter po grupi ───────────────────────────────────────────────────────────
+
+function GroupFilter({ value, onChange, groups, events }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onKey  = e => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const options = [
+    { value: '',       label: 'Sve grupe',      count: events.length },
+    { value: 'public', label: 'Javni događaji', count: events.filter(e => !e.group_id).length },
+    ...groups.map(g => ({ value: g.id, label: g.name, count: events.filter(e => e.group_id === g.id).length })),
+  ];
+  const current = options.find(o => o.value === value) ?? options[0];
+
+  return (
+    <div ref={ref} className="relative mb-5 w-full sm:w-72">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={`w-full flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-medium shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+          value ? 'bg-blue-50 border-blue-300 text-blue-700' : 'bg-white border-gray-300 text-gray-700 hover:border-gray-400'
+        }`}
+      >
+        <span>👥</span>
+        <span className="flex-1 text-left truncate">{current.label}</span>
+        <span className="text-xs opacity-60">{current.count}</span>
+        <svg className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+        </svg>
+      </button>
+
+      {open && (
+        <ul
+          role="listbox"
+          className="absolute z-30 mt-2 w-full max-h-72 overflow-y-auto bg-white border border-gray-200 rounded-xl shadow-lg py-1"
+        >
+          {options.map(o => (
+            <li key={o.value || 'all'} role="option" aria-selected={o.value === value}>
+              <button
+                type="button"
+                onClick={() => { onChange(o.value); setOpen(false); }}
+                className={`w-full flex items-center gap-2 px-4 py-2 text-sm text-left transition-colors ${
+                  o.value === value ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                <span className="flex-1 truncate">{o.label}</span>
+                <span className="text-xs text-gray-400">{o.count}</span>
+                {o.value === value && <span>✓</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function Events() {
   const [events,     setEvents]     = useState([]);
   const [loading,    setLoading]    = useState(true);
@@ -560,20 +654,33 @@ export default function Events() {
   const [selectedId, setSelectedId] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [tab,        setTab]        = useState('upcoming'); // 'upcoming' | 'suggested' | 'past'
+  const [groups,     setGroups]     = useState([]);
+  const [groupFilter, setGroupFilter] = useState(''); // '' = sve, 'public' = bez grupe, inače id grupe
 
   useEffect(() => {
-    setLoading(true);
+    api.get('/api/groups').then(setGroups).catch(() => {});
+  }, []);
+
+  const visibleEvents = events.filter(ev =>
+    !groupFilter ? true :
+    groupFilter === 'public' ? !ev.group_id :
+    ev.group_id === groupFilter
+  );
+  function loadEvents(silent = false) {
+    if (!silent) setLoading(true);
     setError('');
     const path =
       tab === 'suggested' ? '/api/events?status=proposed&upcoming=true' :
       tab === 'past'      ? '/api/events/past' :
                             '/api/events?status=confirmed';
 
-    api.get(path)
+    return api.get(path)
       .then(setEvents)
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
-  }, [tab]);
+  }
+
+  useEffect(() => { loadEvents(); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div>
@@ -603,15 +710,23 @@ export default function Events() {
         ))}
       </div>
 
+      {/* Filter po grupi */}
+      <GroupFilter
+        value={groupFilter}
+        onChange={setGroupFilter}
+        groups={groups}
+        events={events}
+      />
+
       {/* Lista */}
       {loading && <p className="text-sm text-gray-400">Učitavanje…</p>}
       {error   && <p className="text-sm text-red-600">{error}</p>}
-      {!loading && !error && events.length === 0 && (
+      {!loading && !error && visibleEvents.length === 0 && (
         <p className="text-sm text-gray-400">Nema događaja.</p>
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        {events.map(ev => (
+        {visibleEvents.map(ev => (
           <EventCard key={ev.id} event={ev} onClick={() => setSelectedId(ev.id)} />
         ))}
       </div>
@@ -621,14 +736,14 @@ export default function Events() {
         <EventDetail
           eventId={selectedId}
           onClose={() => setSelectedId(null)}
-          onUpdate={updated => setEvents(prev => prev.map(e => e.id === updated.id ? { ...e, ...updated } : e))}
+          onUpdate={() => loadEvents(true)}
           onDelete={id => { setEvents(prev => prev.filter(e => e.id !== id)); setSelectedId(null); }}
         />
       )}
       {showCreate && (
         <CreateEventModal
           onClose={() => setShowCreate(false)}
-          onCreate={ev => setEvents(prev => [ev, ...prev])}
+          onCreate={() => loadEvents(true)}
         />
       )}
     </div>

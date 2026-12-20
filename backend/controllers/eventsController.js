@@ -61,6 +61,7 @@ async function listEvents(req, res, next) {
              event_effective_end(e.starts_at, e.ends_at) AS effective_ends_at,
              event_effective_status(e.status, e.starts_at, e.ends_at) AS effective_status,
              e.group_id, e.created_by, e.created_at,
+             (SELECT name FROM groups WHERE id = e.group_id) AS group_name,
              vc.yes_count, vc.no_count, vc.maybe_count,
              u.username AS creator_username
       FROM events e
@@ -108,6 +109,7 @@ async function suggestedEvents(req, res, next) {
     const { rows } = await pool.query(
       `SELECT e.*, event_effective_end(e.starts_at, e.ends_at) AS effective_ends_at,
              event_effective_status(e.status, e.starts_at, e.ends_at) AS effective_status,
+              (SELECT name FROM groups WHERE id = e.group_id) AS group_name,
               s.score, u.username AS creator_username
        FROM suggested_events($1, $2) s
        JOIN events e ON e.id = s.event_id
@@ -126,6 +128,7 @@ async function pastEvents(req, res, next) {
     const { rows } = await pool.query(
       `SELECT e.*, event_effective_end(e.starts_at, e.ends_at) AS effective_ends_at,
              event_effective_status(e.status, e.starts_at, e.ends_at) AS effective_status,
+              (SELECT name FROM groups WHERE id = e.group_id) AS group_name,
               u.username AS creator_username
        FROM past_events($1) e
        LEFT JOIN users u ON u.id = e.created_by`,
@@ -147,6 +150,7 @@ async function getEvent(req, res, next) {
              event_effective_status(e.status, e.starts_at, e.ends_at) AS effective_status,
               vc.yes_count, vc.no_count, vc.maybe_count,
               mv.vote AS my_vote,
+              (SELECT name FROM groups WHERE id = e.group_id) AS group_name,
               u.username AS creator_username
        FROM events e
        LEFT JOIN event_vote_counts vc ON vc.event_id = e.id

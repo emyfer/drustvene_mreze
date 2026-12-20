@@ -1,12 +1,12 @@
-const pool = require('../db/pool');
+const pool = require("../db/pool");
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 /** Vraća ulogu korisnika u grupi ili null ako nije član. */
 async function getMemberRole(groupId, userId) {
   const { rows } = await pool.query(
-    'SELECT role FROM group_members WHERE group_id = $1 AND user_id = $2',
-    [groupId, userId]
+    "SELECT role FROM group_members WHERE group_id = $1 AND user_id = $2",
+    [groupId, userId],
   );
   return rows[0]?.role ?? null;
 }
@@ -15,7 +15,7 @@ async function getMemberRole(groupId, userId) {
 function requireRole(role, userRole) {
   const levels = { owner: 3, admin: 2, member: 1 };
   if (!userRole || levels[userRole] < levels[role]) {
-    const err = new Error('Nemate ovlasti za ovu akciju.');
+    const err = new Error("Nemate ovlasti za ovu akciju.");
     err.status = 403;
     throw err;
   }
@@ -33,7 +33,7 @@ async function listMyGroups(req, res, next) {
        JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = $1
        WHERE g.deleted_at IS NULL
        ORDER BY g.name`,
-      [req.user.id]
+      [req.user.id],
     );
     res.json(rows);
   } catch (err) {
@@ -45,7 +45,7 @@ async function listMyGroups(req, res, next) {
 async function createGroup(req, res, next) {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    await client.query("BEGIN");
 
     const { name, description } = req.body;
 
@@ -53,20 +53,20 @@ async function createGroup(req, res, next) {
       `INSERT INTO groups (name, description, created_by)
        VALUES ($1, $2, $3)
        RETURNING id, name, description, created_by, created_at, updated_at`,
-      [name, description || null, req.user.id]
+      [name, description || null, req.user.id],
     );
     const group = rows[0];
 
     // Kreator automatski postaje owner
     await client.query(
       `INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'owner')`,
-      [group.id, req.user.id]
+      [group.id, req.user.id],
     );
 
-    await client.query('COMMIT');
-    res.status(201).json({ ...group, my_role: 'owner' });
+    await client.query("COMMIT");
+    res.status(201).json({ ...group, my_role: "owner" });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query("ROLLBACK");
     next(err);
   } finally {
     client.release();
@@ -81,12 +81,13 @@ async function getGroup(req, res, next) {
     const { rows } = await pool.query(
       `SELECT g.id, g.name, g.description, g.created_by, g.created_at, g.updated_at
        FROM groups g WHERE g.id = $1 AND g.deleted_at IS NULL`,
-      [id]
+      [id],
     );
-    if (!rows[0]) return res.status(404).json({ error: 'Grupa nije pronađena.' });
+    if (!rows[0])
+      return res.status(404).json({ error: "Grupa nije pronađena." });
 
     const role = await getMemberRole(id, req.user.id);
-    if (!role) return res.status(403).json({ error: 'Niste član ove grupe.' });
+    if (!role) return res.status(403).json({ error: "Niste član ove grupe." });
 
     res.json({ ...rows[0], my_role: role });
   } catch (err) {
@@ -99,7 +100,7 @@ async function updateGroup(req, res, next) {
   try {
     const { id } = req.params;
     const role = await getMemberRole(id, req.user.id);
-    requireRole('admin', role);
+    requireRole("admin", role);
 
     const { name, description } = req.body;
 
@@ -109,9 +110,10 @@ async function updateGroup(req, res, next) {
            description = COALESCE($2, description)
        WHERE id = $3 AND deleted_at IS NULL
        RETURNING id, name, description, created_by, created_at, updated_at`,
-      [name ?? null, description ?? null, id]
+      [name ?? null, description ?? null, id],
     );
-    if (!rows[0]) return res.status(404).json({ error: 'Grupa nije pronađena.' });
+    if (!rows[0])
+      return res.status(404).json({ error: "Grupa nije pronađena." });
 
     res.json(rows[0]);
   } catch (err) {
@@ -124,16 +126,17 @@ async function deleteGroup(req, res, next) {
   try {
     const { id } = req.params;
     const role = await getMemberRole(id, req.user.id);
-    requireRole('owner', role);
+    requireRole("owner", role);
 
     const { rowCount } = await pool.query(
       `UPDATE groups SET deleted_at = now()
        WHERE id = $1 AND deleted_at IS NULL`,
-      [id]
+      [id],
     );
-    if (rowCount === 0) return res.status(404).json({ error: 'Grupa nije pronađena.' });
+    if (rowCount === 0)
+      return res.status(404).json({ error: "Grupa nije pronađena." });
 
-    res.json({ message: 'Grupa obrisana.' });
+    res.json({ message: "Grupa obrisana." });
   } catch (err) {
     next(err);
   }
@@ -146,7 +149,7 @@ async function listMembers(req, res, next) {
   try {
     const { id } = req.params;
     const role = await getMemberRole(id, req.user.id);
-    if (!role) return res.status(403).json({ error: 'Niste član ove grupe.' });
+    if (!role) return res.status(403).json({ error: "Niste član ove grupe." });
 
     const { rows } = await pool.query(
       `SELECT u.id, u.display_name, u.bio, gm.role, gm.joined_at
@@ -154,7 +157,7 @@ async function listMembers(req, res, next) {
        JOIN users u ON u.id = gm.user_id
        WHERE gm.group_id = $1
        ORDER BY gm.joined_at`,
-      [id]
+      [id],
     );
     res.json(rows);
   } catch (err) {
@@ -169,22 +172,25 @@ async function updateMemberRole(req, res, next) {
     const { role: newRole } = req.body;
 
     const myRole = await getMemberRole(id, req.user.id);
-    requireRole('admin', myRole);
+    requireRole("admin", myRole);
 
     // Nitko ne može promijeniti ulogu ownera osim njega samog
     const targetRole = await getMemberRole(id, userId);
-    if (targetRole === 'owner' && req.user.id !== userId) {
-      return res.status(403).json({ error: 'Ne možete mijenjati ulogu ownera.' });
+    if (targetRole === "owner" && req.user.id !== userId) {
+      return res
+        .status(403)
+        .json({ error: "Ne možete mijenjati ulogu ownera." });
     }
 
     const { rowCount } = await pool.query(
       `UPDATE group_members SET role = $1
        WHERE group_id = $2 AND user_id = $3`,
-      [newRole, id, userId]
+      [newRole, id, userId],
     );
-    if (rowCount === 0) return res.status(404).json({ error: 'Korisnik nije član grupe.' });
+    if (rowCount === 0)
+      return res.status(404).json({ error: "Korisnik nije član grupe." });
 
-    res.json({ message: 'Uloga ažurirana.' });
+    res.json({ message: "Uloga ažurirana." });
   } catch (err) {
     next(err);
   }
@@ -198,20 +204,21 @@ async function removeMember(req, res, next) {
 
     // Vlastiti izlaz ili admin/owner uklanja drugoga
     const isSelf = req.user.id === userId;
-    if (!isSelf) requireRole('admin', myRole);
+    if (!isSelf) requireRole("admin", myRole);
 
     const targetRole = await getMemberRole(id, userId);
-    if (targetRole === 'owner' && !isSelf) {
-      return res.status(403).json({ error: 'Ne možete ukloniti ownera.' });
+    if (targetRole === "owner" && !isSelf) {
+      return res.status(403).json({ error: "Ne možete ukloniti ownera." });
     }
 
     const { rowCount } = await pool.query(
-      'DELETE FROM group_members WHERE group_id = $1 AND user_id = $2',
-      [id, userId]
+      "DELETE FROM group_members WHERE group_id = $1 AND user_id = $2",
+      [id, userId],
     );
-    if (rowCount === 0) return res.status(404).json({ error: 'Korisnik nije član grupe.' });
+    if (rowCount === 0)
+      return res.status(404).json({ error: "Korisnik nije član grupe." });
 
-    res.json({ message: 'Korisnik uklonjen iz grupe.' });
+    res.json({ message: "Korisnik uklonjen iz grupe." });
   } catch (err) {
     next(err);
   }
@@ -231,7 +238,7 @@ async function listInbox(req, res, next) {
        LEFT JOIN users u ON u.id = gi.invited_by
        WHERE gi.invited_user_id = $1 AND gi.status = 'pending'
        ORDER BY gi.created_at DESC`,
-      [req.user.id]
+      [req.user.id],
     );
     res.json(rows);
   } catch (err) {
@@ -246,29 +253,33 @@ async function sendInvitation(req, res, next) {
     const { username } = req.body;
 
     const myRole = await getMemberRole(id, req.user.id);
-    requireRole('admin', myRole);
+    requireRole("admin", myRole);
 
     // Pronađi korisnika po usernameu
     const { rows: userRows } = await pool.query(
-      'SELECT id FROM users WHERE username = $1',
-      [username.replace(/^@/, '')]
+      "SELECT id FROM users WHERE username = $1",
+      [username.replace(/^@/, "")],
     );
     if (!userRows[0]) {
-      return res.status(404).json({ error: `Korisnik "@${username.replace(/^@/, '')}" nije pronađen.` });
+      return res
+        .status(404)
+        .json({
+          error: `Korisnik "@${username.replace(/^@/, "")}" nije pronađen.`,
+        });
     }
     const user_id = userRows[0].id;
 
     // Provjeri da korisnik već nije član
     const existing = await getMemberRole(id, user_id);
     if (existing) {
-      return res.status(409).json({ error: 'Korisnik je već član grupe.' });
+      return res.status(409).json({ error: "Korisnik je već član grupe." });
     }
 
     const { rows } = await pool.query(
       `INSERT INTO group_invitations (group_id, invited_user_id, invited_by)
        VALUES ($1, $2, $3)
        RETURNING id, group_id, invited_user_id, invited_by, status, created_at`,
-      [id, user_id, req.user.id]
+      [id, user_id, req.user.id],
     );
 
     // Obavijest pozvanom korisniku (greška ovdje ne smije poništiti poziv)
@@ -281,10 +292,10 @@ async function sendInvitation(req, res, next) {
          FROM groups g, users u
          WHERE g.id = $3::uuid AND u.id = $2::uuid
          ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
-        [user_id, req.user.id, id, rows[0].id]
+        [user_id, req.user.id, id, rows[0].id],
       );
     } catch (notifErr) {
-      console.error('Obavijest o pozivu nije stvorena:', notifErr.message);
+      console.error("Obavijest o pozivu nije stvorena:", notifErr.message);
     }
 
     res.status(201).json(rows[0]);
@@ -300,48 +311,48 @@ async function respondToInvitation(req, res, next) {
     const { invId } = req.params;
     const { action } = req.body; // 'accepted' | 'declined'
 
-    await client.query('BEGIN');
+    await client.query("BEGIN");
 
     const { rows } = await client.query(
       `SELECT * FROM group_invitations WHERE id = $1 FOR UPDATE`,
-      [invId]
+      [invId],
     );
     const inv = rows[0];
 
     if (!inv) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Pozivnica nije pronađena.' });
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Pozivnica nije pronađena." });
     }
     if (inv.invited_user_id !== req.user.id) {
-      await client.query('ROLLBACK');
-      return res.status(403).json({ error: 'Nije vaša pozivnica.' });
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Nije vaša pozivnica." });
     }
-    if (inv.status !== 'pending') {
-      await client.query('ROLLBACK');
-      return res.status(409).json({ error: 'Pozivnica više nije aktivna.' });
+    if (inv.status !== "pending") {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "Pozivnica više nije aktivna." });
     }
 
     await client.query(
       `UPDATE group_invitations
        SET status = $1, responded_at = now()
        WHERE id = $2`,
-      [action, invId]
+      [action, invId],
     );
 
     let joined = false;
-    if (action === 'accepted') {
+    if (action === "accepted") {
       const ins = await client.query(
         `INSERT INTO group_members (group_id, user_id, role)
          VALUES ($1, $2, 'member')
          ON CONFLICT DO NOTHING`,
-        [inv.group_id, req.user.id]
+        [inv.group_id, req.user.id],
       );
       joined = ins.rowCount > 0;
     }
 
-    await client.query('COMMIT');
+    await client.query("COMMIT");
 
-    // Obavijest postojećim članovima da se netko pridružio (nakon commita, greška je nebitna za odgovor)
+    // Obavijest postojećim članovima da se netko pridružio
     if (joined) {
       try {
         await pool.query(
@@ -353,16 +364,22 @@ async function respondToInvitation(req, res, next) {
            WHERE gm.group_id = $2::uuid AND gm.user_id <> $1::uuid
              AND g.id = $2::uuid AND u.id = $1::uuid
            ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
-          [req.user.id, inv.group_id, invId]
+          [req.user.id, inv.group_id, invId],
         );
       } catch (notifErr) {
-        console.error('Obavijest o pridruživanju nije stvorena:', notifErr.message);
+        console.error(
+          "Obavijest o pridruživanju nije stvorena:",
+          notifErr.message,
+        );
       }
     }
 
-    res.json({ message: action === 'accepted' ? 'Pozivnica prihvaćena.' : 'Pozivnica odbijena.' });
+    res.json({
+      message:
+        action === "accepted" ? "Pozivnica prihvaćena." : "Pozivnica odbijena.",
+    });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query("ROLLBACK");
     next(err);
   } finally {
     client.release();
@@ -374,24 +391,36 @@ async function revokeInvitation(req, res, next) {
   try {
     const { id, invId } = req.params;
     const myRole = await getMemberRole(id, req.user.id);
-    requireRole('admin', myRole);
+    requireRole("admin", myRole);
 
     const { rowCount } = await pool.query(
       `UPDATE group_invitations
        SET status = 'revoked', responded_at = now()
        WHERE id = $1 AND group_id = $2 AND status = 'pending'`,
-      [invId, id]
+      [invId, id],
     );
-    if (rowCount === 0) return res.status(404).json({ error: 'Aktivna pozivnica nije pronađena.' });
+    if (rowCount === 0)
+      return res
+        .status(404)
+        .json({ error: "Aktivna pozivnica nije pronađena." });
 
-    res.json({ message: 'Pozivnica opozvana.' });
+    res.json({ message: "Pozivnica opozvana." });
   } catch (err) {
     next(err);
   }
 }
 
 module.exports = {
-  listMyGroups, createGroup, getGroup, updateGroup, deleteGroup,
-  listMembers, updateMemberRole, removeMember,
-  listInbox, sendInvitation, respondToInvitation, revokeInvitation,
+  listMyGroups,
+  createGroup,
+  getGroup,
+  updateGroup,
+  deleteGroup,
+  listMembers,
+  updateMemberRole,
+  removeMember,
+  listInbox,
+  sendInvitation,
+  respondToInvitation,
+  revokeInvitation,
 };
