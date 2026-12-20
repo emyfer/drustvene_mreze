@@ -32,6 +32,18 @@ export function AuthProvider({ children }) {
     return user;
   }, []);
 
+  const loginWithToken = useCallback(async (token) => {
+    localStorage.setItem('token', token);
+    try {
+      const me = await api.get('/api/users/me');
+      setUser(me);
+      return me;
+    } catch (err) {
+      localStorage.removeItem('token');
+      throw err;
+    }
+  }, []);
+
   const logout = useCallback(() => {
     localStorage.removeItem('token');
     setUser(null);
@@ -42,7 +54,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithToken, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

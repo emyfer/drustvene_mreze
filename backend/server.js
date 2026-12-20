@@ -2,8 +2,10 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 
+const passport = require('passport');
 const errorHandler = require('./middleware/error');
 
+const authRouter         = require('./routes/auth');
 const usersRouter        = require('./routes/users');
 const groupsRouter       = require('./routes/groups');
 const eventsRouter       = require('./routes/events');
@@ -17,6 +19,8 @@ app.use(cors());
 app.use(express.json());
 
 // ── Rute ─────────────────────────────────────────────────────────────────────
+app.use(passport.initialize());
+app.use('/auth',              authRouter);
 app.use('/api/users',         usersRouter);
 app.use('/api/groups',        groupsRouter);
 app.use('/api/events',        eventsRouter);

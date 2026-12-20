@@ -48,6 +48,8 @@ U `backend/.env` postavi:
 | `PORT` | zadano `5000` |
 | `NODE_ENV` | `development` ili `production` (u produkciji se za bazu uključuje SSL) |
 
+Google prijava (opcionalno): u Google Cloud Console stvori OAuth Client ID (Web) i postavi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BACKEND_URL` i `CLIENT_URL`. Authorized redirect URI mora biti `{BACKEND_URL}/auth/google/callback`. Bez ovih varijabli radi samo prijava e-mailom i lozinkom. Postojeća baza treba migraciju: `psql -d drustvene_mreze -f migrations/001_google_id.sql`.
+
 Pokretanje:
 
 ```powershell

@@ -1,9 +1,12 @@
 const { Pool } = require('pg');
 
+const url = process.env.DATABASE_URL || '';
+const isLocalDb = /@(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url);
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  // SSL samo u produkciji
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+  connectionString: url,
+  // SSL u produkciji ili kad baza nije lokalna (npr. Render)
+  ssl: process.env.NODE_ENV === 'production' || !isLocalDb ? { rejectUnauthorized: false } : false,
 });
 
 pool.on('error', (err) => {

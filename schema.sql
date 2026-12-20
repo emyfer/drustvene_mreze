@@ -19,6 +19,7 @@ CREATE TABLE users (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email          citext NOT NULL UNIQUE,
   password_hash  text,                                   -- NULL ako se koristi samo OAuth
+  google_id      text UNIQUE,                            -- Google "sub"; NULL ako se ne koristi Google prijava
   display_name   text NOT NULL,
   username       citext NOT NULL UNIQUE,                 -- jedinstven, case-insensitive (@korisnik)
   bio            text,

@@ -3,6 +3,7 @@ import { AuthProvider } from '../context/AuthContext';
 import ProtectedRoute from '../components/ProtectedRoute';
 
 import Login    from '../pages/Login';
+import AuthCallback from '../pages/AuthCallback';
 import Register from '../pages/Register';
 import Events   from '../pages/Events';
 import Groups   from '../pages/Groups';
@@ -16,6 +17,7 @@ export default function AppRouter() {
           {/* Javne rute */}
           <Route path="/login"    element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/auth/callback" element={<AuthCallback />} />
 
           {/* Zaštićene rute — Navbar + layout unutar ProtectedRoute */}
           <Route element={<ProtectedRoute />}>
