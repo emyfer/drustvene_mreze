@@ -1,28 +1,19 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import AppRouter from './routes/AppRouter';
 
 const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
-/* function App() {
-  useEffect(() => {
-    fetch(`${baseUrl}/`)
-      .then((res) => res.text())
-      .then((data) => console.log('Backend says:', data))
-      .catch((err) => console.error('Error connecting to backend:', err));
-  }, []);
-
-  return <AppRouter />;
-}
- */
-
 function App() {
+  const [user, setUser] = useState(null);
+
   useEffect(() => {
-    fetch(`${baseUrl}/api/db-test`)
-      .then((res) => res.json())
-      .then((data) => console.log('Test cijelog lanca:', data))
-      .catch((err) => console.error('Greška pri spajanju:', err));
+    fetch(`${baseUrl}/api/auth/me`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setUser(data?.user ?? null))
+      .catch(() => setUser(null));
   }, []);
 
-  return <AppRouter />;
+  return <AppRouter user={user} setUser={setUser} />;
 }
+
 export default App;
