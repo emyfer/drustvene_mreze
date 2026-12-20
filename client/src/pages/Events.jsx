@@ -1,0 +1,613 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { useAuth } from '../context/AuthContext';
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('hr-HR', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+
+const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // isto kao u bazi: starts_at + 3 h
+
+// Kraj druženja: ends_at, a ako nije zadan, početak + 3 sata (procjena).
+function getEnd(event) {
+  if (event.ends_at) return { iso: event.ends_at, estimated: false };
+  const iso = new Date(new Date(event.starts_at).getTime() + DEFAULT_DURATION_MS).toISOString();
+  return { iso, estimated: true };
+}
+
+// Potvrđeno druženje čiji je kraj prošao prikazuje se kao završeno (bez cron joba).
+function getStatus(event) {
+  if (event.status === 'confirmed' && new Date(getEnd(event).iso) < new Date()) return 'finished';
+  return event.status;
+}
+
+const STATUS_LABEL = {
+  proposed:  { text: 'Prijedlog',  cls: 'bg-yellow-100 text-yellow-800' },
+  confirmed: { text: 'Potvrđeno', cls: 'bg-green-100  text-green-800'  },
+  cancelled: { text: 'Otkazano',  cls: 'bg-red-100    text-red-800'    },
+  finished:  { text: 'Završeno',  cls: 'bg-gray-100   text-gray-600'   },
+};
+
+const VOTE_CHOICES = [
+  { value: 'yes',   label: '✓ Dolazim',  cls: 'bg-green-600 hover:bg-green-700 text-white' },
+  { value: 'maybe', label: '? Možda',    cls: 'bg-yellow-500 hover:bg-yellow-600 text-white' },
+  { value: 'no',    label: '✗ Ne mogu',  cls: 'bg-red-500 hover:bg-red-600 text-white' },
+];
+
+// ── Kartica ───────────────────────────────────────────────────────────────────
+
+function EventCard({ event, onClick }) {
+  const st = STATUS_LABEL[getStatus(event)] ?? STATUS_LABEL.proposed;
+  const end = getEnd(event);
+  return (
+    <button
+      onClick={onClick}
+      className="w-full text-left bg-white border border-gray-200 rounded-xl p-5 hover:shadow-md transition-shadow"
+    >
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <h3 className="font-semibold text-gray-900 leading-snug break-words min-w-0">{event.title}</h3>
+        <span className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-full ${st.cls}`}>
+          {st.text}
+        </span>
+      </div>
+
+      <p className="text-sm text-gray-500 mb-3 line-clamp-2">
+        {event.description || 'Bez opisa.'}
+      </p>
+
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-400">
+        <span>📅 {formatDate(event.starts_at)}</span>
+        <span>🏁 {formatDate(end.iso)}{end.estimated && ' (procjena)'}</span>
+        {event.location_name && <span>📍 {event.location_name}</span>}
+        {event.price_cents
+          ? <span>💶 {(event.price_cents / 100).toFixed(2)} EUR</span>
+          : <span>Besplatno</span>}
+      </div>
+
+      {/* Glasovi + kreator */}
+      <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
+        <div className="flex gap-3">
+          <span className="text-green-600 font-medium">✓ {event.yes_count ?? 0}</span>
+          <span className="text-yellow-600 font-medium">? {event.maybe_count ?? 0}</span>
+          <span className="text-red-500 font-medium">✗ {event.no_count ?? 0}</span>
+        </div>
+        {event.creator_username && (
+          <span className="text-gray-400">@{event.creator_username}</span>
+        )}
+      </div>
+    </button>
+  );
+}
+
+// ── Modal detalji ─────────────────────────────────────────────────────────────
+
+function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
+  const { user }   = useAuth();
+  const [event,    setEvent]    = useState(null);
+  const [comments, setComments] = useState([]);
+  const [newComment, setNewComment] = useState('');
+  const [loading,  setLoading]  = useState(true);
+  const [voting,   setVoting]   = useState(false);
+  const [editing,  setEditing]  = useState(false);
+  const [error,    setError]    = useState('');
+
+  useEffect(() => {
+    setLoading(true);
+    Promise.all([
+      api.get(`/api/events/${eventId}`),
+      api.get(`/api/events/${eventId}/comments`),
+    ])
+      .then(([ev, cm]) => { setEvent(ev); setComments(cm); })
+      .catch(err => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [eventId]);
+
+  async function castVote(choice) {
+    setVoting(true);
+    try {
+      await api.put(`/api/events/${eventId}/vote`, { choice });
+      const updated = await api.get(`/api/events/${eventId}`);
+      setEvent(updated);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setVoting(false);
+    }
+  }
+
+  async function postComment(e) {
+    e.preventDefault();
+    if (!newComment.trim()) return;
+    try {
+      await api.post(`/api/events/${eventId}/comments`, { body: newComment });
+      const updated = await api.get(`/api/events/${eventId}/comments`);
+      setComments(updated);
+      setNewComment('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function handleUpdated(updated) {
+    setEvent(updated);
+    onUpdate(updated); // osvježi karticu u listi
+    setEditing(false);
+  }
+
+  async function handleDelete() {
+    if (!confirm('Obrisati ovaj događaj?')) return;
+    try {
+      await api.delete(`/api/events/${eventId}`);
+      onDelete(eventId);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  const isCreator = user && event && event.created_by === user.id;
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4"
+        onClick={e => e.target === e.currentTarget && onClose()}
+      >
+        <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-lg max-h-[92dvh] flex flex-col">
+          {/* Zaglavlje */}
+          <div className="flex items-center justify-between p-5 border-b border-gray-100">
+            <div className="min-w-0 pr-4">
+              <h2 className="font-bold text-lg text-gray-900 leading-tight break-words">
+                {loading ? 'Učitavanje…' : event?.title}
+              </h2>
+              {event?.creator_username && (
+                <p className="text-xs text-gray-400 mt-0.5">@{event.creator_username}</p>
+              )}
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {isCreator && (
+                <>
+                  <button
+                    onClick={() => setEditing(true)}
+                    className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                  >
+                    Uredi
+                  </button>
+                  <button
+                    onClick={handleDelete}
+                    className="text-sm text-red-500 hover:text-red-700 font-medium"
+                  >
+                    Obriši
+                  </button>
+                </>
+              )}
+              <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none p-1">✕</button>
+            </div>
+          </div>
+
+          {/* Sadržaj */}
+          <div className="overflow-y-auto flex-1 p-5 space-y-5">
+            {error && <p className="text-red-600 text-sm">{error}</p>}
+
+            {!loading && event && (
+              <>
+                {/* Meta */}
+                <div className="text-sm text-gray-500 space-y-1">
+                  <p>📅 Početak: {formatDate(event.starts_at)}</p>
+                  <p>🏁 Kraj: {formatDate(getEnd(event).iso)}{getEnd(event).estimated && ' (procjena)'}</p>
+                  {event.location_name && <p>📍 {event.location_name}{event.address && `, ${event.address}`}</p>}
+                  {event.price_cents
+                    ? <p>💶 {(event.price_cents / 100).toFixed(2)} EUR</p>
+                    : <p>Besplatno</p>}
+                </div>
+
+                {/* Opis */}
+                {event.description && (
+                  <p className="text-sm text-gray-700 leading-relaxed">{event.description}</p>
+                )}
+
+                {/* Glasanje */}
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase mb-2">Glasanje</p>
+                  <div className="flex gap-2 flex-wrap mb-2">
+                    {VOTE_CHOICES.map(v => (
+                      <button
+                        key={v.value}
+                        disabled={voting}
+                        onClick={() => castVote(v.value)}
+                        className={`flex-1 sm:flex-none text-sm sm:text-xs font-medium px-3 py-2.5 sm:py-1.5 rounded-lg transition-colors disabled:opacity-50 ${v.cls}
+                          ${event.my_vote === v.value ? 'ring-2 ring-offset-1 ring-gray-400' : ''}`}
+                      >
+                        {v.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-3 text-xs text-gray-500">
+                    <span className="text-green-600 font-medium">✓ {event.yes_count ?? 0}</span>
+                    <span className="text-yellow-600 font-medium">? {event.maybe_count ?? 0}</span>
+                    <span className="text-red-500 font-medium">✗ {event.no_count ?? 0}</span>
+                  </div>
+                </div>
+
+                {/* Komentari */}
+                <div>
+                  <p className="text-xs font-semibold text-gray-500 uppercase mb-2">Komentari</p>
+                  <div className="space-y-2 mb-3">
+                    {comments.length === 0 && (
+                      <p className="text-sm text-gray-400">Nema komentara.</p>
+                    )}
+                    {comments.filter(c => !c.deleted_at).map(c => (
+                      <div key={c.id} className="bg-gray-50 rounded-lg px-3 py-2">
+                        <p className="text-xs font-medium text-gray-700">{c.display_name ?? 'Obrisani korisnik'}</p>
+                        <p className="text-sm text-gray-800">{c.body}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <form onSubmit={postComment} className="flex gap-2">
+                    <input
+                      value={newComment}
+                      onChange={e => setNewComment(e.target.value)}
+                      placeholder="Napiši komentar…"
+                      className="flex-1 text-sm border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <button
+                      type="submit"
+                      className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 rounded-lg transition-colors"
+                    >
+                      Pošalji
+                    </button>
+                  </form>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {editing && event && (
+        <EditEventModal
+          event={event}
+          onClose={() => setEditing(false)}
+          onSave={handleUpdated}
+        />
+      )}
+    </>
+  );
+}
+
+// ── Modal uređivanje ──────────────────────────────────────────────────────────
+
+function EditEventModal({ event, onClose, onSave }) {
+  // Pretvori ISO timestamp u format koji datetime-local razumije
+  function toLocalInput(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  const [form,  setForm]  = useState({
+    title:         event.title         ?? '',
+    description:   event.description   ?? '',
+    starts_at:     toLocalInput(event.starts_at),
+    ends_at:       toLocalInput(event.ends_at),
+    location_name: event.location_name ?? '',
+    address:       event.address       ?? '',
+    price_cents:   event.price_cents   ? (event.price_cents / 100).toFixed(2) : '',
+    status:        event.status        ?? 'proposed',
+  });
+  const [error, setError] = useState('');
+  const [busy,  setBusy]  = useState(false);
+
+  function handle(e) {
+    setForm(f => ({ ...f, [e.target.name]: e.target.value }));
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const payload = {
+        title:         form.title         || undefined,
+        description:   form.description   || undefined,
+        starts_at:     form.starts_at ? new Date(form.starts_at).toISOString() : undefined,
+        ends_at:       form.ends_at   ? new Date(form.ends_at).toISOString()   : undefined,
+        location_name: form.location_name || undefined,
+        address:       form.address       || undefined,
+        price_cents:   form.price_cents   ? Math.round(parseFloat(form.price_cents) * 100) : undefined,
+        status:        form.status,
+      };
+      const updated = await api.patch(`/api/events/${event.id}`, payload);
+      onSave(updated);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center justify-center sm:p-4"
+      onClick={e => e.target === e.currentTarget && onClose()}
+    >
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-md max-h-[92dvh] flex flex-col">
+        <div className="flex items-center justify-between p-5 border-b border-gray-100">
+          <h2 className="font-bold text-lg text-gray-900">Uredi događaj</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+        </div>
+
+        <div className="overflow-y-auto flex-1 p-5">
+          {error && <p className="mb-4 text-red-600 text-sm">{error}</p>}
+
+          <form onSubmit={submit} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Naziv *</label>
+              <input name="title" value={form.title} onChange={handle} required
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Opis</label>
+              <textarea name="description" value={form.description} onChange={handle} rows={3}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Početak *</label>
+              <input type="datetime-local" name="starts_at" value={form.starts_at} onChange={handle} required
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Kraj</label>
+              <input type="datetime-local" name="ends_at" value={form.ends_at} onChange={handle}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Lokacija</label>
+              <input name="location_name" value={form.location_name} onChange={handle}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Adresa</label>
+              <input name="address" value={form.address} onChange={handle}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Cijena (EUR)</label>
+              <input type="number" min="0" step="0.01" name="price_cents" value={form.price_cents} onChange={handle}
+                placeholder="0 = besplatno"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+              <select name="status" value={form.status} onChange={handle}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                <option value="proposed">Prijedlog</option>
+                <option value="confirmed">Potvrđeno</option>
+                <option value="cancelled">Otkazano</option>
+              </select>
+            </div>
+
+            <div className="flex gap-3 pt-1">
+              <button type="button" onClick={onClose}
+                className="flex-1 border border-gray-300 text-gray-700 rounded-lg py-2 text-sm hover:bg-gray-50 transition-colors">
+                Odustani
+              </button>
+              <button type="submit" disabled={busy}
+                className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg py-2 text-sm font-medium transition-colors">
+                {busy ? 'Spremanje…' : 'Spremi'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Form kreiranje ─────────────────────────────────────────────────────────────
+
+function CreateEventModal({ onClose, onCreate }) {
+  const [form,   setForm]   = useState({ title: '', description: '', starts_at: '', ends_at: '', location_name: '', price_cents: '', group_id: '' });
+  const [groups, setGroups] = useState([]);
+  const [error,  setError]  = useState('');
+  const [busy,   setBusy]   = useState(false);
+
+  // Učitaj grupe kojima korisnik pripada
+  useEffect(() => {
+    api.get('/api/groups').then(setGroups).catch(() => {});
+  }, []);
+
+  function handle(e) {
+    setForm(f => ({ ...f, [e.target.name]: e.target.value }));
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const payload = {
+        ...form,
+        starts_at:   new Date(form.starts_at).toISOString(),
+        ends_at:     form.ends_at ? new Date(form.ends_at).toISOString() : undefined,
+        price_cents: form.price_cents ? Math.round(parseFloat(form.price_cents) * 100) : undefined,
+        group_id:    form.group_id || undefined,
+      };
+      const ev = await api.post('/api/events', payload);
+      onCreate(ev);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4"
+      onClick={e => e.target === e.currentTarget && onClose()}
+    >
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-md p-5 sm:p-6 max-h-[92dvh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="font-bold text-lg text-gray-900">Novi događaj</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+        </div>
+
+        {error && <p className="mb-4 text-red-600 text-sm">{error}</p>}
+
+        <form onSubmit={submit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Naziv *</label>
+            <input name="title" value={form.title} onChange={handle} required
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Opis</label>
+            <textarea name="description" value={form.description} onChange={handle} rows={3}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Datum i vrijeme *</label>
+            <input type="datetime-local" name="starts_at" value={form.starts_at} onChange={handle} required
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Kraj</label>
+            <input type="datetime-local" name="ends_at" value={form.ends_at} onChange={handle}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <p className="mt-1 text-xs text-gray-400">Ako nije postavljeno, podrazumijeva se 3 sata nakon početka.</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Lokacija</label>
+            <input name="location_name" value={form.location_name} onChange={handle}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Cijena (EUR)</label>
+            <input type="number" min="0" step="0.01" name="price_cents" value={form.price_cents} onChange={handle}
+              placeholder="0 = besplatno"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Grupa</label>
+            <select name="group_id" value={form.group_id} onChange={handle}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+              <option value="">— Javni događaj —</option>
+              {groups.map(g => (
+                <option key={g.id} value={g.id}>{g.name}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-gray-400">
+              {form.group_id ? 'Vidljivo samo članovima odabrane grupe.' : 'Vidljivo svima.'}
+            </p>
+          </div>
+
+          <div className="flex gap-3 pt-1">
+            <button type="button" onClick={onClose}
+              className="flex-1 border border-gray-300 text-gray-700 rounded-lg py-2 text-sm hover:bg-gray-50 transition-colors">
+              Odustani
+            </button>
+            <button type="submit" disabled={busy}
+              className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg py-2 text-sm font-medium transition-colors">
+              {busy ? 'Kreiranje…' : 'Kreiraj'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ── Glavna stranica ───────────────────────────────────────────────────────────
+
+export default function Events() {
+  const [events,     setEvents]     = useState([]);
+  const [loading,    setLoading]    = useState(true);
+  const [error,      setError]      = useState('');
+  const [selectedId, setSelectedId] = useState(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [tab,        setTab]        = useState('upcoming'); // 'upcoming' | 'suggested' | 'past'
+
+  useEffect(() => {
+    setLoading(true);
+    setError('');
+    const path =
+      tab === 'suggested' ? '/api/events?status=proposed&upcoming=true' :
+      tab === 'past'      ? '/api/events/past' :
+                            '/api/events?status=confirmed';
+
+    api.get(path)
+      .then(setEvents)
+      .catch(err => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [tab]);
+
+  return (
+    <div>
+      {/* Zaglavlje */}
+      <div className="flex items-center justify-between mb-5">
+        <h1 className="text-xl font-bold text-gray-900">Događaji</h1>
+        <button
+          onClick={() => setShowCreate(true)}
+          className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors whitespace-nowrap"
+        >
+          + Novi događaj
+        </button>
+      </div>
+
+      {/* Tabovi */}
+      <div className="flex gap-1 mb-5 bg-gray-100 p-1 rounded-lg w-full sm:w-fit">
+        {[['upcoming', 'Nadolazeći'], ['suggested', 'Prijedlozi'], ['past', 'Prošli']].map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={`flex-1 sm:flex-none text-sm font-medium px-3 sm:px-4 py-2 sm:py-1.5 rounded-md transition-colors ${
+              tab === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Lista */}
+      {loading && <p className="text-sm text-gray-400">Učitavanje…</p>}
+      {error   && <p className="text-sm text-red-600">{error}</p>}
+      {!loading && !error && events.length === 0 && (
+        <p className="text-sm text-gray-400">Nema događaja.</p>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {events.map(ev => (
+          <EventCard key={ev.id} event={ev} onClick={() => setSelectedId(ev.id)} />
+        ))}
+      </div>
+
+      {/* Modali */}
+      {selectedId && (
+        <EventDetail
+          eventId={selectedId}
+          onClose={() => setSelectedId(null)}
+          onUpdate={updated => setEvents(prev => prev.map(e => e.id === updated.id ? { ...e, ...updated } : e))}
+          onDelete={id => { setEvents(prev => prev.filter(e => e.id !== id)); setSelectedId(null); }}
+        />
+      )}
+      {showCreate && (
+        <CreateEventModal
+          onClose={() => setShowCreate(false)}
+          onCreate={ev => setEvents(prev => [ev, ...prev])}
+        />
+      )}
+    </div>
+  );
+}

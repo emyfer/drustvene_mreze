@@ -1,22 +1,79 @@
+@import "tailwindcss";
 
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
+@theme {
+  --color-primary-50:  #eff6ff;
+  --color-primary-100: #dbeafe;
+  --color-primary-200: #bfdbfe;
+  --color-primary-500: #3b82f6;
+  --color-primary-600: #2563eb;
+  --color-primary-700: #1d4ed8;
+
+  --font-sans: 'Inter', system-ui, sans-serif;
 }
+
+/* Mobilni: 16px u poljima sprjecava automatski zoom na iOS-u pri fokusu */
+@media (max-width: 639px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: hidden; }
+
+/* Sve što je klikabilno ima pointer (Tailwind 4 preflight ga za gumbe vraća na default) */
+button, [role="button"], a[href], summary, select,
+input[type="checkbox"], input[type="radio"], input[type="submit"], input[type="button"],
+input[type="datetime-local"], label[for] {
+  cursor: pointer;
+}
+button:disabled, input:disabled, select:disabled {
+  cursor: not-allowed;
+}
+
+/* ── Tamna tema ─────────────────────────────────────────────────────
+   Tailwind boje su CSS varijable, pa se tamna tema radi preusmjeravanjem
+   paleta kad je <html class="dark">. Komponente se ne mijenjaju.
+   Boje 500/600/700 (gumbi) namjerno ostaju iste. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 body {
-    font-family: Arial, sans-serif;
-    min-height: 100vh;
+  background-color: var(--color-gray-50);
+  color: var(--color-gray-900);
 }
 
-.welcome {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    text-align: center;
-    padding: 2rem;
-    gap: 1rem;
+.dark {
+  color-scheme: dark; /* tamni date-picker, scrollbar i select */
+
+  --color-gray-50:  #0f172a;
+  --color-gray-100: #172033;
+  --color-gray-200: #334155;
+  --color-gray-300: #475569;
+  --color-gray-400: #94a3b8;
+  --color-gray-500: #a3b1c6;
+  --color-gray-600: #b6c2d4;
+  --color-gray-700: #cbd5e1;
+  --color-gray-800: #e2e8f0;
+  --color-gray-900: #f1f5f9;
+
+  --color-green-50:  #0f2a1c;
+  --color-green-100: #153a25;
+  --color-green-200: #1f5a37;
+  --color-green-800: #86efac;
+
+  --color-yellow-100: #3a2f0b;
+  --color-yellow-800: #fde68a;
+
+  --color-red-50:  #2f1517;
+  --color-red-100: #3b1a1d;
+  --color-red-200: #6b2227;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fca5a5;
+
+  --color-blue-50:  #10213f;
+  --color-blue-200: #1e3a6e;
+  --color-blue-800: #93c5fd;
 }
+
+/* bg-white i text-white ne smiju dijeliti varijablu (text-white je na gumbima) */
+.dark .bg-white { background-color: #1e293b; }
+.dark .text-blue-600 { color: #60a5fa; }
+.dark .text-green-700 { color: #86efac; }

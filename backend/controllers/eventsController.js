@@ -1,0 +1,383 @@
+﻿const pool = require('../db/pool');
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Provjeri da korisnik smije vidjeti event (javni ili član grupe). */
+async function assertCanSee(eventId, userId) {
+  const { rows } = await pool.query(
+    `SELECT e.id FROM events e
+     WHERE e.id = $1
+       AND e.deleted_at IS NULL
+       AND (
+         e.group_id IS NULL
+         OR EXISTS (
+           SELECT 1 FROM group_members gm
+           JOIN groups g ON g.id = gm.group_id
+           WHERE gm.group_id = e.group_id
+             AND gm.user_id = $2
+             AND g.deleted_at IS NULL
+         )
+       )`,
+    [eventId, userId]
+  );
+  if (!rows[0]) {
+    const err = new Error('Druženje nije pronađeno ili nemate pristup.');
+    err.status = 404;
+    throw err;
+  }
+}
+
+/** Provjeri da je korisnik kreator događaja. */
+async function assertIsCreator(eventId, userId) {
+  const { rows } = await pool.query(
+    'SELECT created_by FROM events WHERE id = $1 AND deleted_at IS NULL',
+    [eventId]
+  );
+  if (!rows[0]) { const e = new Error('Druženje nije pronađeno.'); e.status = 404; throw e; }
+  if (rows[0].created_by !== userId) {
+    const e = new Error('Samo kreator može izmijeniti ovo druženje.'); e.status = 403; throw e;
+  }
+}
+
+// ── Popis i pretraga ──────────────────────────────────────────────────────────
+
+// GET /api/events — vidljiva nadolazeća druženja
+async function listEvents(req, res, next) {
+  try {
+    const { group_id, status, limit = 20, offset = 0 } = req.query;
+
+    let query = `
+      SELECT e.id, e.title, e.description, e.starts_at, e.ends_at,
+             e.timezone, e.location_name, e.address, e.status,
+             e.min_participants, e.price_cents,
+             event_effective_end(e.starts_at, e.ends_at) AS effective_ends_at,
+             event_effective_status(e.status, e.starts_at, e.ends_at) AS effective_status,
+             e.group_id, e.created_by, e.created_at,
+             vc.yes_count, vc.no_count, vc.maybe_count,
+             u.username AS creator_username
+      FROM events e
+      LEFT JOIN event_vote_counts vc ON vc.event_id = e.id
+      LEFT JOIN users u ON u.id = e.created_by
+      WHERE e.deleted_at IS NULL
+        AND (
+          e.group_id IS NULL
+          OR EXISTS (
+            SELECT 1 FROM group_members gm
+            JOIN groups g ON g.id = gm.group_id
+            WHERE gm.group_id = e.group_id AND gm.user_id = $1 AND g.deleted_at IS NULL
+          )
+        )
+    `;
+    const params = [req.user.id];
+
+    if (group_id) {
+      params.push(group_id);
+      query += ` AND e.group_id = $${params.length}`;
+    }
+    if (status) {
+      params.push(status);
+      query += ` AND event_effective_status(e.status, e.starts_at, e.ends_at) = $${params.length}`;
+    }
+    // Samo druženja koja još nisu počela (npr. kartica "Prijedlozi")
+    if (req.query.upcoming === 'true') {
+      query += ' AND e.starts_at > now()';
+    }
+
+    params.push(Number(limit), Number(offset));
+    query += ` ORDER BY e.starts_at LIMIT $${params.length - 1} OFFSET $${params.length}`;
+
+    const { rows } = await pool.query(query, params);
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// GET /api/events/suggested
+async function suggestedEvents(req, res, next) {
+  try {
+    const { limit = 20 } = req.query;
+    const { rows } = await pool.query(
+      `SELECT e.*, event_effective_end(e.starts_at, e.ends_at) AS effective_ends_at,
+             event_effective_status(e.status, e.starts_at, e.ends_at) AS effective_status,
+              s.score, u.username AS creator_username
+       FROM suggested_events($1, $2) s
+       JOIN events e ON e.id = s.event_id
+       LEFT JOIN users u ON u.id = e.created_by`,
+      [req.user.id, Number(limit)]
+    );
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// GET /api/events/past
+async function pastEvents(req, res, next) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT e.*, event_effective_end(e.starts_at, e.ends_at) AS effective_ends_at,
+             event_effective_status(e.status, e.starts_at, e.ends_at) AS effective_status,
+              u.username AS creator_username
+       FROM past_events($1) e
+       LEFT JOIN users u ON u.id = e.created_by`,
+      [req.user.id]
+    );
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// GET /api/events/:id
+async function getEvent(req, res, next) {
+  try {
+    await assertCanSee(req.params.id, req.user.id);
+
+    const { rows } = await pool.query(
+      `SELECT e.*, event_effective_end(e.starts_at, e.ends_at) AS effective_ends_at,
+             event_effective_status(e.status, e.starts_at, e.ends_at) AS effective_status,
+              vc.yes_count, vc.no_count, vc.maybe_count,
+              mv.vote AS my_vote,
+              u.username AS creator_username
+       FROM events e
+       LEFT JOIN event_vote_counts vc ON vc.event_id = e.id
+       LEFT JOIN event_votes mv ON mv.event_id = e.id AND mv.user_id = $2
+       LEFT JOIN users u ON u.id = e.created_by
+       WHERE e.id = $1`,
+      [req.params.id, req.user.id]
+    );
+    res.json(rows[0]);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/events
+async function createEvent(req, res, next) {
+  try {
+    const {
+      title, description, starts_at, ends_at, timezone,
+      location_name, address, group_id, min_participants, price_cents,
+    } = req.body;
+
+    // Ako je grupno, korisnik mora biti član grupe
+    if (group_id) {
+      const { rows } = await pool.query(
+        'SELECT 1 FROM group_members WHERE group_id = $1 AND user_id = $2',
+        [group_id, req.user.id]
+      );
+      if (!rows[0]) return res.status(403).json({ error: 'Niste član te grupe.' });
+    }
+
+    const { rows } = await pool.query(
+      `INSERT INTO events
+         (title, description, starts_at, ends_at, timezone,
+          location_name, address, group_id, created_by, min_participants, price_cents, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       RETURNING *`,
+      [
+        title, description || null, starts_at, ends_at || null,
+        timezone || 'Europe/Zagreb', location_name || null, address || null,
+        group_id || null, req.user.id,
+        min_participants || null, price_cents || null,
+        // Ako min_participants nije postavljen ili je 0, odmah potvrdi
+        (!min_participants || Number(min_participants) === 0) ? 'confirmed' : 'proposed',
+      ]
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// PATCH /api/events/:id
+async function updateEvent(req, res, next) {
+  try {
+    await assertIsCreator(req.params.id, req.user.id);
+
+    const {
+      title, description, starts_at, ends_at, timezone,
+      location_name, address, status, min_participants, price_cents,
+    } = req.body;
+
+    const { rows } = await pool.query(
+      `UPDATE events SET
+         title           = COALESCE($1,  title),
+         description     = COALESCE($2,  description),
+         starts_at       = COALESCE($3,  starts_at),
+         ends_at         = COALESCE($4,  ends_at),
+         timezone        = COALESCE($5,  timezone),
+         location_name   = COALESCE($6,  location_name),
+         address         = COALESCE($7,  address),
+         status          = COALESCE($8,  status),
+         min_participants= COALESCE($9,  min_participants),
+         price_cents     = COALESCE($10, price_cents)
+       WHERE id = $11 AND deleted_at IS NULL
+       RETURNING *`,
+      [
+        title ?? null, description ?? null, starts_at ?? null, ends_at ?? null,
+        timezone ?? null, location_name ?? null, address ?? null,
+        status ?? null, min_participants ?? null, price_cents ?? null,
+        req.params.id,
+      ]
+    );
+    res.json(rows[0]);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// DELETE /api/events/:id — soft delete
+async function deleteEvent(req, res, next) {
+  try {
+    await assertIsCreator(req.params.id, req.user.id);
+
+    const { rowCount } = await pool.query(
+      `UPDATE events SET deleted_at = now()
+       WHERE id = $1 AND deleted_at IS NULL`,
+      [req.params.id]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'Druženje nije pronađeno.' });
+
+    res.json({ message: 'Druženje obrisano.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ── Glasanje ──────────────────────────────────────────────────────────────────
+
+// PUT /api/events/:id/vote — INSERT ili UPDATE glasa
+async function vote(req, res, next) {
+  try {
+    const { choice } = req.body; // 'yes' | 'no' | 'maybe'
+
+    // Trigger check_vote_allowed baca iznimku ako nije dopušteno
+    const { rows } = await pool.query(
+      `INSERT INTO event_votes (event_id, user_id, vote)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (event_id, user_id)
+       DO UPDATE SET vote = EXCLUDED.vote
+       RETURNING *`,
+      [req.params.id, req.user.id, choice]
+    );
+    res.json(rows[0]);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// DELETE /api/events/:id/vote — povlačenje glasa
+async function deleteVote(req, res, next) {
+  try {
+    const { rowCount } = await pool.query(
+      'DELETE FROM event_votes WHERE event_id = $1 AND user_id = $2',
+      [req.params.id, req.user.id]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'Glas nije pronađen.' });
+    res.json({ message: 'Glas povučen.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// GET /api/events/:id/votes
+async function listVotes(req, res, next) {
+  try {
+    await assertCanSee(req.params.id, req.user.id);
+
+    const { rows } = await pool.query(
+      `SELECT u.id, u.display_name, ev.vote, ev.voted_at
+       FROM event_votes ev
+       JOIN users u ON u.id = ev.user_id
+       WHERE ev.event_id = $1
+       ORDER BY ev.voted_at`,
+      [req.params.id]
+    );
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ── Komentari ─────────────────────────────────────────────────────────────────
+
+// GET /api/events/:id/comments
+async function listComments(req, res, next) {
+  try {
+    await assertCanSee(req.params.id, req.user.id);
+
+    const { rows } = await pool.query(
+      `SELECT ec.id, ec.parent_id, ec.body, ec.created_at, ec.edited_at,
+              ec.deleted_at, u.id AS user_id, u.display_name
+       FROM event_comments ec
+       LEFT JOIN users u ON u.id = ec.user_id
+       WHERE ec.event_id = $1
+       ORDER BY ec.created_at`,
+      [req.params.id]
+    );
+    res.json(rows);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/events/:id/comments
+async function addComment(req, res, next) {
+  try {
+    const { body, parent_id } = req.body;
+
+    // Trigger check_comment_allowed baca iznimku ako nije dopušteno
+    const { rows } = await pool.query(
+      `INSERT INTO event_comments (event_id, user_id, body, parent_id)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, event_id, user_id, parent_id, body, created_at`,
+      [req.params.id, req.user.id, body, parent_id || null]
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// PATCH /api/events/:id/comments/:commentId
+async function updateComment(req, res, next) {
+  try {
+    const { body } = req.body;
+
+    const { rows, rowCount } = await pool.query(
+      `UPDATE event_comments
+       SET body = $1, edited_at = now()
+       WHERE id = $2 AND user_id = $3 AND event_id = $4 AND deleted_at IS NULL
+       RETURNING id, body, edited_at`,
+      [body, req.params.commentId, req.user.id, req.params.id]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'Komentar nije pronađen ili nemate ovlasti.' });
+    res.json(rows[0]);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// DELETE /api/events/:id/comments/:commentId — soft delete
+async function deleteComment(req, res, next) {
+  try {
+    const { rowCount } = await pool.query(
+      `UPDATE event_comments
+       SET body = '[obrisano]', deleted_at = now()
+       WHERE id = $1 AND user_id = $2 AND event_id = $3 AND deleted_at IS NULL`,
+      [req.params.commentId, req.user.id, req.params.id]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'Komentar nije pronađen ili nemate ovlasti.' });
+    res.json({ message: 'Komentar obrisan.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = {
+  listEvents, suggestedEvents, pastEvents, getEvent, createEvent, updateEvent, deleteEvent,
+  vote, deleteVote, listVotes,
+  listComments, addComment, updateComment, deleteComment,
+};

@@ -1,0 +1,340 @@
+import { useState, useEffect } from 'react';
+import { api } from '../api';
+import { useAuth } from '../context/AuthContext';
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+const ROLE_LABEL = { owner: 'Vlasnik', admin: 'Admin', member: 'Član' };
+
+// ── Kartica grupe ─────────────────────────────────────────────────────────────
+
+function GroupCard({ group, onClick }) {
+  return (
+    <button
+      onClick={onClick}
+      className="w-full text-left bg-white border border-gray-200 rounded-xl p-5 hover:shadow-md transition-shadow"
+    >
+      <div className="flex items-center justify-between mb-1">
+        <h3 className="font-semibold text-gray-900">{group.name}</h3>
+        <span className="text-xs text-gray-400">{ROLE_LABEL[group.my_role]}</span>
+      </div>
+      <p className="text-sm text-gray-500 line-clamp-2">{group.description || 'Bez opisa.'}</p>
+    </button>
+  );
+}
+
+// ── Detail grupe (panel desno / modal) ────────────────────────────────────────
+
+function GroupDetail({ group, onClose, onLeave }) {
+  const { user } = useAuth();
+  const [members,  setMembers]  = useState([]);
+  const [loading,  setLoading]  = useState(true);
+  const [invUsername, setInvUsername] = useState('');
+  const [error,    setError]    = useState('');
+  const [msg,      setMsg]      = useState('');
+
+  useEffect(() => {
+    api.get(`/api/groups/${group.id}/members`)
+      .then(setMembers)
+      .catch(err => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [group.id]);
+
+  async function invite(e) {
+    e.preventDefault();
+    setError(''); setMsg('');
+    try {
+      await api.post(`/api/groups/${group.id}/invitations`, { username: invUsername.replace(/^@/, '') });
+      setMsg(`Pozivnica poslana korisniku @${invUsername.replace(/^@/, '')}!`);
+      setInvUsername('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function leave() {
+    if (!confirm('Napustiti grupu?')) return;
+    try {
+      await api.delete(`/api/groups/${group.id}/members/${user.id}`);
+      onLeave(group.id);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function removeMember(userId) {
+    try {
+      await api.delete(`/api/groups/${group.id}/members/${userId}`);
+      setMembers(m => m.filter(x => x.id !== userId));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  const canManage = group.my_role === 'owner' || group.my_role === 'admin';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4"
+      onClick={e => e.target === e.currentTarget && onClose()}
+    >
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-md max-h-[92dvh] flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between p-5 border-b border-gray-100">
+          <div>
+            <h2 className="font-bold text-lg text-gray-900">{group.name}</h2>
+            <p className="text-xs text-gray-400">{ROLE_LABEL[group.my_role]}</p>
+          </div>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+        </div>
+
+        <div className="overflow-y-auto flex-1 p-5 space-y-5">
+          {error && <p className="text-red-600 text-sm">{error}</p>}
+          {msg   && <p className="text-green-600 text-sm">{msg}</p>}
+
+          {/* Opis */}
+          {group.description && (
+            <p className="text-sm text-gray-600">{group.description}</p>
+          )}
+
+          {/* Članovi */}
+          <div>
+            <p className="text-xs font-semibold text-gray-500 uppercase mb-2">Članovi</p>
+            {loading ? (
+              <p className="text-sm text-gray-400">Učitavanje…</p>
+            ) : (
+              <ul className="space-y-1">
+                {members.map(m => (
+                  <li key={m.id} className="flex items-center justify-between text-sm">
+                    <span className="text-gray-800">
+                      {m.display_name}
+                      <span className="ml-2 text-xs text-gray-400">{ROLE_LABEL[m.role]}</span>
+                    </span>
+                    {canManage && m.id !== user.id && m.role !== 'owner' && (
+                      <button
+                        onClick={() => removeMember(m.id)}
+                        className="text-xs text-red-500 hover:text-red-700"
+                      >
+                        Ukloni
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Pošalji pozivnicu */}
+          {canManage && (
+            <div>
+              <p className="text-xs font-semibold text-gray-500 uppercase mb-2">Pozovi korisnika</p>
+              <form onSubmit={invite} className="flex gap-2">
+                <div className="relative flex-1">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm select-none">@</span>
+                  <input
+                    value={invUsername}
+                    onChange={e => setInvUsername(e.target.value)}
+                    placeholder="username"
+                    className="w-full text-sm border border-gray-300 rounded-lg pl-7 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <button type="submit"
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-sm px-3 rounded-lg transition-colors">
+                  Pozovi
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+
+        {/* Podnožje */}
+        <div className="p-4 border-t border-gray-100">
+          {group.my_role !== 'owner' && (
+            <button
+              onClick={leave}
+              className="w-full text-sm text-red-600 hover:text-red-800 py-2 transition-colors"
+            >
+              Napusti grupu
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Kreiranje grupe ────────────────────────────────────────────────────────────
+
+function CreateGroupModal({ onClose, onCreate }) {
+  const [form,  setForm]  = useState({ name: '', description: '' });
+  const [error, setError] = useState('');
+  const [busy,  setBusy]  = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      const g = await api.post('/api/groups', form);
+      onCreate(g);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center sm:p-4"
+      onClick={e => e.target === e.currentTarget && onClose()}
+    >
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-sm p-5 sm:p-6 max-h-[92dvh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="font-bold text-lg text-gray-900">Nova grupa</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+        </div>
+
+        {error && <p className="mb-3 text-red-600 text-sm">{error}</p>}
+
+        <form onSubmit={submit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Naziv *</label>
+            <input name="name" value={form.name}
+              onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Opis</label>
+            <textarea name="description" value={form.description} rows={3}
+              onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" />
+          </div>
+          <div className="flex gap-3">
+            <button type="button" onClick={onClose}
+              className="flex-1 border border-gray-300 text-gray-700 rounded-lg py-2 text-sm hover:bg-gray-50">
+              Odustani
+            </button>
+            <button type="submit" disabled={busy}
+              className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg py-2 text-sm font-medium">
+              {busy ? 'Kreiranje…' : 'Kreiraj'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ── Inbox pozivnica ────────────────────────────────────────────────────────────
+
+function InvitationsInbox({ onAccepted }) {
+  const [invitations, setInvitations] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api.get('/api/groups/invitations/inbox')
+      .then(setInvitations)
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function respond(invId, action) {
+    try {
+      await api.patch(`/api/groups/invitations/${invId}`, { action });
+      setInvitations(prev => prev.filter(i => i.id !== invId));
+      if (action === 'accepted') onAccepted();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  if (loading || invitations.length === 0) return null;
+
+  return (
+    <div className="mb-5 bg-blue-50 border border-blue-200 rounded-xl p-4">
+      <p className="text-sm font-semibold text-blue-800 mb-3">
+        Pozivnice ({invitations.length})
+      </p>
+      <ul className="space-y-2">
+        {invitations.map(inv => (
+          <li key={inv.id} className="flex items-center justify-between text-sm">
+            <span className="text-gray-800">
+              <span className="font-medium">{inv.group_name}</span>
+              {inv.invited_by_name && <span className="text-gray-400"> od {inv.invited_by_name}</span>}
+            </span>
+            <div className="flex gap-2">
+              <button onClick={() => respond(inv.id, 'accepted')}
+                className="text-green-600 hover:text-green-800 font-medium">Prihvati</button>
+              <button onClick={() => respond(inv.id, 'declined')}
+                className="text-red-500 hover:text-red-700">Odbij</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ── Glavna stranica ───────────────────────────────────────────────────────────
+
+export default function Groups() {
+  const [groups,   setGroups]   = useState([]);
+  const [loading,  setLoading]  = useState(true);
+  const [error,    setError]    = useState('');
+  const [selected, setSelected] = useState(null);
+  const [showCreate, setShowCreate] = useState(false);
+
+  function loadGroups() {
+    setLoading(true);
+    api.get('/api/groups')
+      .then(setGroups)
+      .catch(err => setError(err.message))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => { loadGroups(); }, []);
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-5">
+        <h1 className="text-xl font-bold text-gray-900">Grupe</h1>
+        <button
+          onClick={() => setShowCreate(true)}
+          className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors whitespace-nowrap"
+        >
+          + Nova grupa
+        </button>
+      </div>
+
+      <InvitationsInbox onAccepted={loadGroups} />
+
+      {loading && <p className="text-sm text-gray-400">Učitavanje…</p>}
+      {error   && <p className="text-sm text-red-600">{error}</p>}
+      {!loading && !error && groups.length === 0 && (
+        <p className="text-sm text-gray-400">Nisi član nijedne grupe.</p>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {groups.map(g => (
+          <GroupCard key={g.id} group={g} onClick={() => setSelected(g)} />
+        ))}
+      </div>
+
+      {selected && (
+        <GroupDetail
+          group={selected}
+          onClose={() => setSelected(null)}
+          onLeave={id => setGroups(prev => prev.filter(g => g.id !== id))}
+        />
+      )}
+
+      {showCreate && (
+        <CreateGroupModal
+          onClose={() => setShowCreate(false)}
+          onCreate={g => setGroups(prev => [g, ...prev])}
+        />
+      )}
+    </div>
+  );
+}

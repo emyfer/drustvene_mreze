@@ -1,123 +1,45 @@
-const express = require('express');
-const cors = require('cors');
-const session = require('express-session');
-const passport = require('passport');
-const { Strategy: GoogleStrategy } = require('passport-google-oauth20');
-const { Pool } = require('pg');
-require('dotenv').config();
+require("dotenv").config();
+const express = require("express");
+const cors = require("cors");
+
+const passport = require("passport");
+const errorHandler = require("./middleware/error");
+
+const authRouter = require("./routes/auth");
+const usersRouter = require("./routes/users");
+const groupsRouter = require("./routes/groups");
+const eventsRouter = require("./routes/events");
+const notificationsRouter = require("./routes/notifications");
+const tagsRouter = require("./routes/tags");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const isProd = process.env.NODE_ENV === 'production';
+const isProd = process.env.NODE_ENV === "production";
 
-app.set('trust proxy', 1);
-
-const allowedOrigins = [
-  process.env.CLIENT_URL,
-  'http://localhost:5173',
-  'http://localhost:5000',
-].filter(Boolean);
-
-app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error('Not allowed by CORS'));
-  },
-  credentials: true,
-}));
+// ── Globalni middleware ───────────────────────────────────────────────────────
+app.use(cors());
 app.use(express.json());
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: isProd ? { rejectUnauthorized: false } : false,
-});
-
-/* const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-}); */
-
-app.use(session({
-  secret: process.env.SESSION_SECRET,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    secure: isProd, 
-    sameSite: isProd ? 'none' : 'lax',
-    maxAge: 1000 * 60 * 60 * 24 * 7, 
-  },
-}));
-
+// ── Rute ─────────────────────────────────────────────────────────────────────
 app.use(passport.initialize());
-app.use(passport.session());
+app.use("/auth", authRouter);
+app.use("/api/users", usersRouter);
+app.use("/api/groups", groupsRouter);
+app.use("/api/events", eventsRouter);
+app.use("/api/notifications", notificationsRouter);
+app.use("/api/tags", tagsRouter);
 
-passport.use(new GoogleStrategy({
-  clientID: process.env.GOOGLE_CLIENT_ID,
-  clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-  callbackURL: `${process.env.BACKEND_URL || 'http://localhost:5000'}/auth/google/callback`,
-}, async (_accessToken, _refreshToken, profile, done) => {
-  try {
-    const email = profile.emails?.[0]?.value;
-    const name = profile.displayName;
+// Tagovi na događajima i interesi dostupni i kroz /api prefiks bez /tags
+// (tagsRouter ih registrira pod /events/:eventId/tags i /interests/me)
 
-    const { rows } = await pool.query(
-      `INSERT INTO users (google_id, email, name)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (google_id)
-       DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name
-       RETURNING *`,
-      [profile.id, email, name]
-    );
+// Health check
+app.get("/api/health", (req, res) => res.json({ ok: true }));
 
-    return done(null, rows[0]);
-  } catch (err) {
-    return done(err, null);
-  }
-}));
+// ── Error handler mora biti zadnji ────────────────────────────────────────────
+app.use(errorHandler);
 
-passport.serializeUser((user, done) => done(null, user.id));
-passport.deserializeUser(async (id, done) => {
-  try {
-    const { rows } = await pool.query('SELECT id, email, name FROM users WHERE id = $1', [id]);
-    done(null, rows[0] || null);
-  } catch (err) {
-    done(err, null);
-  }
+app.listen(PORT, () => {
+  console.log(
+    `Server pokrenut na portu ${PORT} (${process.env.NODE_ENV || "development"})`,
+  );
 });
-
-app.get('/auth/google',
-  passport.authenticate('google', { scope: ['profile', 'email'] })
-);
-
-app.get('/auth/google/callback',
-  passport.authenticate('google', {
-    failureRedirect: `${process.env.CLIENT_URL || 'http://localhost:5173'}/?auth=failed`,
-  }),
-  (req, res) => {
-    res.redirect(process.env.CLIENT_URL || 'http://localhost:5173');
-  }
-);
-
-app.get('/api/auth/me', (req, res) => {
-  if (!req.user) return res.status(401).json({ user: null });
-  res.json({ user: req.user });
-});
-
-app.post('/auth/logout', (req, res, next) => {
-  req.logout((err) => {
-    if (err) return next(err);
-    res.clearCookie('connect.sid', {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? 'none' : 'lax',
-    });
-    res.json({ ok: true });
-  });
-});
-
-app.get('/', (req, res) => {
-  res.send('Backend is running!');
-});
-
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
