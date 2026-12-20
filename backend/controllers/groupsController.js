@@ -270,6 +270,23 @@ async function sendInvitation(req, res, next) {
        RETURNING id, group_id, invited_user_id, invited_by, status, created_at`,
       [id, user_id, req.user.id]
     );
+
+    // Obavijest pozvanom korisniku (greška ovdje ne smije poništiti poziv)
+    try {
+      await pool.query(
+        `INSERT INTO notifications (user_id, type, actor_id, group_id, payload, dedupe_key)
+         SELECT $1::uuid, 'group_invitation', $2::uuid, g.id,
+                jsonb_build_object('group_name', g.name, 'actor_name', u.display_name, 'invitation_id', $4::text),
+                'invite:' || $4::text
+         FROM groups g, users u
+         WHERE g.id = $3::uuid AND u.id = $2::uuid
+         ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+        [user_id, req.user.id, id, rows[0].id]
+      );
+    } catch (notifErr) {
+      console.error('Obavijest o pozivu nije stvorena:', notifErr.message);
+    }
+
     res.status(201).json(rows[0]);
   } catch (err) {
     next(err);
@@ -291,9 +308,18 @@ async function respondToInvitation(req, res, next) {
     );
     const inv = rows[0];
 
-    if (!inv) return res.status(404).json({ error: 'Pozivnica nije pronađena.' });
-    if (inv.invited_user_id !== req.user.id) return res.status(403).json({ error: 'Nije vaša pozivnica.' });
-    if (inv.status !== 'pending') return res.status(409).json({ error: 'Pozivnica više nije aktivna.' });
+    if (!inv) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Pozivnica nije pronađena.' });
+    }
+    if (inv.invited_user_id !== req.user.id) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Nije vaša pozivnica.' });
+    }
+    if (inv.status !== 'pending') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Pozivnica više nije aktivna.' });
+    }
 
     await client.query(
       `UPDATE group_invitations
@@ -302,16 +328,38 @@ async function respondToInvitation(req, res, next) {
       [action, invId]
     );
 
+    let joined = false;
     if (action === 'accepted') {
-      await client.query(
+      const ins = await client.query(
         `INSERT INTO group_members (group_id, user_id, role)
          VALUES ($1, $2, 'member')
          ON CONFLICT DO NOTHING`,
         [inv.group_id, req.user.id]
       );
+      joined = ins.rowCount > 0;
     }
 
     await client.query('COMMIT');
+
+    // Obavijest postojećim članovima da se netko pridružio (nakon commita, greška je nebitna za odgovor)
+    if (joined) {
+      try {
+        await pool.query(
+          `INSERT INTO notifications (user_id, type, actor_id, group_id, payload, dedupe_key)
+           SELECT gm.user_id, 'group_member_joined', $1::uuid, g.id,
+                  jsonb_build_object('group_name', g.name, 'actor_name', u.display_name),
+                  'joined:' || $3::text
+           FROM group_members gm, groups g, users u
+           WHERE gm.group_id = $2::uuid AND gm.user_id <> $1::uuid
+             AND g.id = $2::uuid AND u.id = $1::uuid
+           ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+          [req.user.id, inv.group_id, invId]
+        );
+      } catch (notifErr) {
+        console.error('Obavijest o pridruživanju nije stvorena:', notifErr.message);
+      }
+    }
+
     res.json({ message: action === 'accepted' ? 'Pozivnica prihvaćena.' : 'Pozivnica odbijena.' });
   } catch (err) {
     await client.query('ROLLBACK');

@@ -25,6 +25,7 @@ router.put('/preferences/:type',
 );
 
 // Web push
+router.get('/push-public-key',       c.getPushPublicKey);
 router.get('/push-subscriptions',    c.listPushSubscriptions);
 router.post('/push-subscriptions',
   validate({

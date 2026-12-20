@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api';
+import PushToggle from '../components/PushToggle';
 
 export default function Me() {
   const { user, logout, updateUser } = useAuth();
@@ -152,6 +153,8 @@ export default function Me() {
         )}
       </div>
       )}
+
+      <PushToggle />
 
       {/* Odjava */}
       <button

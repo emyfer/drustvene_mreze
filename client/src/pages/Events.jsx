@@ -302,6 +302,7 @@ function EditEventModal({ event, onClose, onSave }) {
     location_name: event.location_name ?? '',
     address:       event.address       ?? '',
     price_cents:   event.price_cents   ? (event.price_cents / 100).toFixed(2) : '',
+    min_participants: event.min_participants ?? '',
     status:        event.status        ?? 'proposed',
   });
   const [error, setError] = useState('');
@@ -324,6 +325,7 @@ function EditEventModal({ event, onClose, onSave }) {
         location_name: form.location_name || undefined,
         address:       form.address       || undefined,
         price_cents:   form.price_cents   ? Math.round(parseFloat(form.price_cents) * 100) : undefined,
+        min_participants: form.min_participants !== '' ? parseInt(form.min_participants, 10) : undefined,
         status:        form.status,
       };
       const updated = await api.patch(`/api/events/${event.id}`, payload);
@@ -387,6 +389,14 @@ function EditEventModal({ event, onClose, onSave }) {
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Minimalni broj sudionika</label>
+              <input type="number" min="1" step="1" name="min_participants" value={form.min_participants} onChange={handle}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <p className="mt-1 text-xs text-gray-400">
+                Prijedlog se potvrđuje kad toliko ljudi glasa „da”. Vrijednost se ne može obrisati, samo promijeniti.
+              </p>
+            </div>
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
               <select name="status" value={form.status} onChange={handle}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
@@ -416,7 +426,7 @@ function EditEventModal({ event, onClose, onSave }) {
 // ── Form kreiranje ─────────────────────────────────────────────────────────────
 
 function CreateEventModal({ onClose, onCreate }) {
-  const [form,   setForm]   = useState({ title: '', description: '', starts_at: '', ends_at: '', location_name: '', price_cents: '', group_id: '' });
+  const [form,   setForm]   = useState({ title: '', description: '', starts_at: '', ends_at: '', location_name: '', price_cents: '', min_participants: '', group_id: '' });
   const [groups, setGroups] = useState([]);
   const [error,  setError]  = useState('');
   const [busy,   setBusy]   = useState(false);
@@ -441,6 +451,7 @@ function CreateEventModal({ onClose, onCreate }) {
         ends_at:     form.ends_at ? new Date(form.ends_at).toISOString() : undefined,
         price_cents: form.price_cents ? Math.round(parseFloat(form.price_cents) * 100) : undefined,
         group_id:    form.group_id || undefined,
+        min_participants: form.min_participants ? parseInt(form.min_participants, 10) : undefined,
       };
       const ev = await api.post('/api/events', payload);
       onCreate(ev);
@@ -491,6 +502,15 @@ function CreateEventModal({ onClose, onCreate }) {
             <label className="block text-sm font-medium text-gray-700 mb-1">Lokacija</label>
             <input name="location_name" value={form.location_name} onChange={handle}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Minimalni broj sudionika</label>
+            <input type="number" min="1" step="1" name="min_participants" value={form.min_participants} onChange={handle}
+              placeholder="Prazno = odmah potvrđeno"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <p className="mt-1 text-xs text-gray-400">
+              Događaj postaje potvrđen kad toliko ljudi glasa „da”. Ako ostane prazno, potvrđen je odmah.
+            </p>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Cijena (EUR)</label>

@@ -20,8 +20,9 @@ export default function Navbar() {
     <nav className="sticky top-0 z-50 bg-white border-b border-gray-200">
       <div className="max-w-5xl mx-auto px-4 h-14 flex items-center gap-3 sm:gap-6">
         {/* Logo */}
-        <NavLink to="/events" className="font-bold text-gray-900 text-base sm:mr-2 shrink-0">
-          Druženja
+        <NavLink to="/events" className="sm:mr-2 shrink-0" aria-label="Druško">
+          <img src="/logo-light.svg" alt="Druško" className="h-8 w-auto dark:hidden" />
+          <img src="/logo-dark.svg" alt="Druško" className="h-8 w-auto hidden dark:block" />
         </NavLink>
 
         {/* Navigacijske veze */}

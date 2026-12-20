@@ -126,6 +126,13 @@ async function upsertPreference(req, res, next) {
 
 // ── Web push pretplate ────────────────────────────────────────────────────────
 
+// GET /api/notifications/push-public-key
+function getPushPublicKey(req, res) {
+  const { pushEnabled, publicKey } = require('../services/push');
+  if (!pushEnabled) return res.status(503).json({ error: 'Push obavijesti nisu konfigurirane.' });
+  res.json({ key: publicKey });
+}
+
 // GET /api/notifications/push-subscriptions
 async function listPushSubscriptions(req, res, next) {
   try {
@@ -174,5 +181,5 @@ async function deletePushSubscription(req, res, next) {
 module.exports = {
   listNotifications, unreadCount, markRead, markAllRead, deleteNotification,
   getPreferences, upsertPreference,
-  listPushSubscriptions, addPushSubscription, deletePushSubscription,
+  getPushPublicKey, listPushSubscriptions, addPushSubscription, deletePushSubscription,
 };

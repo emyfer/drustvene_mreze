@@ -185,7 +185,35 @@ async function createEvent(req, res, next) {
         (!min_participants || Number(min_participants) === 0) ? 'confirmed' : 'proposed',
       ]
     );
-    res.status(201).json(rows[0]);
+    const event = rows[0];
+
+    // Obavijest: javni događaj svim korisnicima, grupni članovima grupe (bez autora).
+    // Greška ovdje ne smije srušiti stvaranje događaja.
+    try {
+      await pool.query(
+        `INSERT INTO notifications (user_id, type, actor_id, event_id, group_id, payload, dedupe_key)
+         SELECT u.id,
+                CASE WHEN $3::uuid IS NULL THEN 'event_new_public' ELSE 'event_new_group' END,
+                $2::uuid, $1::uuid, $3::uuid,
+                jsonb_build_object(
+                  'title', $4::text,
+                  'starts_at', $5::timestamptz,
+                  'actor_name', (SELECT display_name FROM users WHERE id = $2::uuid),
+                  'group_name', (SELECT name FROM groups WHERE id = $3::uuid)
+                ),
+                'new_event:' || $1::text
+         FROM users u
+         WHERE u.id <> $2::uuid
+           AND ($3::uuid IS NULL
+                OR EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = $3::uuid AND m.user_id = u.id))
+         ON CONFLICT DO NOTHING`,
+        [event.id, req.user.id, event.group_id, event.title, event.starts_at]
+      );
+    } catch (err) {
+      console.error('Obavijest o novom događaju nije stvorena:', err.message);
+    }
+
+    res.status(201).json(event);
   } catch (err) {
     next(err);
   }
