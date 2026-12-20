@@ -57,6 +57,7 @@ async function login(req, res, next) {
 
     const token = signToken(user.id, user.email);
     const { password_hash, ...safeUser } = user;
+    safeUser.has_password = true;
 
     res.json({ token, user: safeUser });
   } catch (err) {
@@ -68,7 +69,8 @@ async function login(req, res, next) {
 async function getMe(req, res, next) {
   try {
     const { rows } = await pool.query(
-      `SELECT id, email, display_name, username, bio, timezone, created_at, updated_at
+      `SELECT id, email, display_name, username, bio, timezone, created_at, updated_at,
+              (password_hash IS NOT NULL) AS has_password
        FROM users WHERE id = $1`,
       [req.user.id]
     );

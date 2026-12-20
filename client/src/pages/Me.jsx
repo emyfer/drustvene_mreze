@@ -118,7 +118,8 @@ export default function Me() {
         )}
       </div>
 
-      {/* Promjena lozinke */}
+      {/* Promjena lozinke (samo računi koji imaju lozinku, ne Google-only) */}
+      {user?.has_password !== false && (
       <div className="bg-white border border-gray-200 rounded-2xl p-6 mb-5">
         <div className="flex items-center justify-between">
           <p className="text-sm font-semibold text-gray-800">Lozinka</p>
@@ -150,6 +151,7 @@ export default function Me() {
           </form>
         )}
       </div>
+      )}
 
       {/* Odjava */}
       <button
