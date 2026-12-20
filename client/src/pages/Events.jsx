@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
+import DateTimeInput from '../components/DateTimeInput';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -10,7 +11,7 @@ function formatDate(iso) {
   return new Date(iso).toLocaleString('hr-HR', {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
-  });
+  }).replace(/(\d)\.\s+(?=\d+\.)/g, '$1.'); // "20. 12. 2026." -> "20.12.2026."
 }
 
 const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000; // isto kao u bazi: starts_at + 3 h
@@ -364,13 +365,11 @@ function EditEventModal({ event, onClose, onSave }) {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Početak *</label>
-              <input type="datetime-local" name="starts_at" value={form.starts_at} onChange={handle} required
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <DateTimeInput name="starts_at" value={form.starts_at} onChange={handle} required />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Kraj</label>
-              <input type="datetime-local" name="ends_at" value={form.ends_at} onChange={handle}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <DateTimeInput name="ends_at" value={form.ends_at} onChange={handle} />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Lokacija</label>
@@ -489,13 +488,11 @@ function CreateEventModal({ onClose, onCreate }) {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Datum i vrijeme *</label>
-            <input type="datetime-local" name="starts_at" value={form.starts_at} onChange={handle} required
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <DateTimeInput name="starts_at" value={form.starts_at} onChange={handle} required />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Kraj</label>
-            <input type="datetime-local" name="ends_at" value={form.ends_at} onChange={handle}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <DateTimeInput name="ends_at" value={form.ends_at} onChange={handle} />
             <p className="mt-1 text-xs text-gray-400">Ako nije postavljeno, podrazumijeva se 3 sata nakon početka.</p>
           </div>
           <div>

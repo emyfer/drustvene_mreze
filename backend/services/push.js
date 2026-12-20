@@ -20,7 +20,7 @@ function formatWhen(iso) {
   if (!iso) return '';
   return new Date(iso).toLocaleString('hr-HR', {
     timeZone: 'Europe/Zagreb', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
+  }).replace(/(\d)\.\s+(?=\d+\.)/g, '$1.'); // "20. 12." -> "20.12."
 }
 
 function buildMessage(n) {
