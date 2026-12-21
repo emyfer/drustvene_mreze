@@ -115,6 +115,36 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
     }
   }
 
+  // Samo vlasnik: postavi ili ukloni administratora
+  const [roleBusy, setRoleBusy] = useState(null);
+  async function setRole(m, role) {
+    if (
+      role === "member" &&
+      !(await confirmDialog({
+        title: "Ukloniti administratora?",
+        message: `${m.display_name} više neće moći pozivati članove ni upravljati linkom za pozivanje.`,
+        confirmText: "Ukloni admina",
+      }))
+    )
+      return;
+    setError("");
+    setMsg("");
+    setRoleBusy(m.id);
+    try {
+      await api.patch(`/api/groups/${group.id}/members/${m.id}`, { role });
+      setMembers((list) => list.map((x) => (x.id === m.id ? { ...x, role } : x)));
+      setMsg(
+        role === "admin"
+          ? `${m.display_name} je sada administrator.`
+          : `${m.display_name} više nije administrator.`,
+      );
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setRoleBusy(null);
+    }
+  }
+
   async function removeMember(m) {
     if (
       !(await confirmDialog({
@@ -185,12 +215,21 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
                       </span>
                     </span>
                     {group.my_role === "owner" && m.id !== user.id && (
-                      <button
-                        onClick={() => removeMember(m)}
-                        className="text-xs text-red-500 hover:text-red-700"
-                      >
-                        Ukloni
-                      </button>
+                      <span className="flex items-center gap-3 shrink-0">
+                        <button
+                          onClick={() => setRole(m, m.role === "admin" ? "member" : "admin")}
+                          disabled={roleBusy === m.id}
+                          className="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50"
+                        >
+                          {m.role === "admin" ? "Ukloni admina" : "Postavi za admina"}
+                        </button>
+                        <button
+                          onClick={() => removeMember(m)}
+                          className="text-xs text-red-500 hover:text-red-700"
+                        >
+                          Ukloni
+                        </button>
+                      </span>
                     )}
                   </li>
                 ))}
@@ -255,14 +294,11 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
 
 // ── Pozivni link (admin/owner) ────────────────────────────────────────────────
 
+// dd.mm.yyyy. HH:MM (lokalno vrijeme), bez razmaka u datumu
 function formatDate(iso) {
-  return new Date(iso).toLocaleString("hr-HR", {
-    day: "numeric",
-    month: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}. ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function InviteLinkSection({ groupId, onError }) {

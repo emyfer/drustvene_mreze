@@ -172,26 +172,25 @@ async function updateMemberRole(req, res, next) {
     const { id, userId } = req.params;
     const { role: newRole } = req.body;
 
+    // Uloge dodjeljuje samo vlasnik. Svoju ulogu ne mijenja (grupa bi ostala bez vlasnika).
     const myRole = await getMemberRole(id, req.user.id);
-    requireRole("admin", myRole);
-
-    // Nitko ne može promijeniti ulogu ownera osim njega samog
-    const targetRole = await getMemberRole(id, userId);
-    if (targetRole === "owner" && req.user.id !== userId) {
-      return res
-        .status(403)
-        .json({ error: "Ne možete mijenjati ulogu ownera." });
+    if (!myRole) return res.status(403).json({ error: "Niste član ove grupe." });
+    if (myRole !== "owner") {
+      return res.status(403).json({ error: "Samo vlasnik može postavljati administratore." });
+    }
+    if (req.user.id === userId) {
+      return res.status(400).json({ error: "Vlasnik ne može mijenjati vlastitu ulogu." });
     }
 
     const { rowCount } = await pool.query(
       `UPDATE group_members SET role = $1
-       WHERE group_id = $2 AND user_id = $3`,
+       WHERE group_id = $2 AND user_id = $3 AND role <> 'owner'`,
       [newRole, id, userId],
     );
     if (rowCount === 0)
       return res.status(404).json({ error: "Korisnik nije član grupe." });
 
-    res.json({ message: "Uloga ažurirana." });
+    res.json({ message: newRole === "admin" ? "Korisnik je sada administrator." : "Korisnik više nije administrator.", role: newRole });
   } catch (err) {
     next(err);
   }
