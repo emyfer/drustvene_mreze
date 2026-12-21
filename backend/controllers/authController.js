@@ -38,7 +38,7 @@ async function findOrCreateGoogleUser(profile) {
   const verified = profile.emails?.[0]?.verified !== false;
   if (!email) throw new Error("Google račun nema e-mail adresu.");
 
-  const cols = "id, email, display_name, username";
+  const cols = "id, email, display_name, username, disabled_at";
 
   let { rows } = await pool.query(
     `SELECT ${cols} FROM users WHERE google_id = $1`,
@@ -69,6 +69,9 @@ async function findOrCreateGoogleUser(profile) {
 
 // GET /api/auth/google/callback (nakon passport.authenticate)
 function googleCallback(req, res) {
+  if (req.user.disabled_at) {
+    return res.redirect(`${CLIENT_URL()}/login?error=blocked`);
+  }
   const token = signToken(req.user.id, req.user.email);
   // Token u fragmentu (#) ne ide na poslužitelj niti u logove.
   res.redirect(

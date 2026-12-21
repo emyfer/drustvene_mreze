@@ -44,6 +44,7 @@ app.use("/api/events", eventsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/tags", tagsRouter);
 app.use("/api/metrics", require("./routes/metrics"));
+app.use("/api/admin", require("./routes/admin"));
 
 // Tagovi na događajima i interesi dostupni i kroz /api prefiks bez /tags
 // (tagsRouter ih registrira pod /events/:eventId/tags i /interests/me)

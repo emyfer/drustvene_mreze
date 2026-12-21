@@ -58,9 +58,13 @@ async function login(req, res, next) {
     if (!match) {
       return res.status(401).json({ error: "Neispravni podaci za prijavu." });
     }
+    // Poruka o blokadi tek nakon točne lozinke, da se ne otkriva stanje tuđeg računa
+    if (user.disabled_at) {
+      return res.status(403).json({ error: "Račun je blokiran.", code: "account_disabled" });
+    }
 
     const token = signToken(user.id, user.email);
-    const { password_hash, ...safeUser } = user;
+    const { password_hash, google_id, disabled_at, ...safeUser } = user;
     safeUser.has_password = true;
 
     res.json({ token, user: safeUser });
@@ -74,7 +78,7 @@ async function getMe(req, res, next) {
   try {
     const { rows } = await pool.query(
       `SELECT id, email, display_name, username, bio, timezone, created_at, updated_at,
-              (password_hash IS NOT NULL) AS has_password
+              (password_hash IS NOT NULL) AS has_password, is_app_admin
        FROM users WHERE id = $1`,
       [req.user.id],
     );

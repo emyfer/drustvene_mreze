@@ -35,6 +35,11 @@ async function request(path, options = {}) {
   const data = await res.json().catch(() => null);
 
   if (!res.ok) {
+    // Račun je blokiran dok je korisnik prijavljen: odjavi i prikaži razlog na prijavi
+    if (res.status === 401 && data?.code === 'account_disabled' && token) {
+      localStorage.removeItem('token');
+      window.location.assign('/login?error=blocked');
+    }
     let message = data?.error || `HTTP ${res.status}`;
     if (data?.requestId) message += ` (šifra greške: ${data.requestId.slice(0, 8)})`;
     const err = new Error(message);

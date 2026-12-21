@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "../context/AuthContext";
 import ProtectedRoute from "../components/ProtectedRoute";
@@ -12,6 +13,9 @@ import Events from "../pages/Events";
 import Groups from "../pages/Groups";
 import JoinGroup from "../pages/JoinGroup";
 import Me from "../pages/Me";
+
+// Administracija se učitava zasebno, samo kad je administrator otvori
+const Admin = lazy(() => import("../pages/Admin"));
 
 export default function AppRouter() {
   return (
@@ -33,6 +37,14 @@ export default function AppRouter() {
               <Route path="/groups" element={<Groups />} />
             <Route path="/join/:token" element={<JoinGroup />} />
               <Route path="/me" element={<Me />} />
+              <Route
+                path="/admin"
+                element={
+                  <Suspense fallback={<p className="text-sm text-gray-400">Učitavanje…</p>}>
+                    <Admin />
+                  </Suspense>
+                }
+              />
             </Route>
 
             {/* Fallback */}

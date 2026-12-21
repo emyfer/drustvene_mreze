@@ -567,3 +567,21 @@ CREATE TABLE group_invite_links (
 );
 CREATE UNIQUE INDEX group_invite_links_one_active
   ON group_invite_links (group_id) WHERE revoked_at IS NULL;
+
+-- Administratori aplikacije, blokiranje korisnika i zapis administratorskih radnji.
+-- Administratora postavlja skripta: npm run make-admin <email> (u backend/).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_app_admin boolean NOT NULL DEFAULT false;
+-- NULL = račun aktivan; inače vrijeme blokiranja. Blokirani korisnik se ne može prijaviti,
+-- a postojeći token mu prestaje vrijediti.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+  id           bigserial PRIMARY KEY,
+  admin_id     uuid REFERENCES users(id) ON DELETE SET NULL,  -- NULL = skripta ili obrisan admin
+  action       text NOT NULL,          -- npr. 'user_block', 'group_delete'
+  target_type  text NOT NULL,          -- 'user' | 'group' | 'event'
+  target_id    uuid,
+  details      jsonb NOT NULL DEFAULT '{}',  -- npr. naziv grupe u trenutku radnje
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS admin_audit_log_created_idx ON admin_audit_log (created_at DESC);

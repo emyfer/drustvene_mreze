@@ -233,6 +233,15 @@ export default function Me() {
 
       <PushToggle />
 
+      {user?.is_app_admin && (
+        <Link
+          to="/admin"
+          className="block bg-white border border-gray-200 rounded-2xl p-4 mb-5 text-sm font-semibold text-gray-800 hover:bg-gray-50"
+        >
+          Administracija aplikacije →
+        </Link>
+      )}
+
       <Link
         to="/obavijest"
         className="block text-center text-sm text-blue-600 hover:underline"

@@ -9,10 +9,12 @@ export default function Login() {
   const navigate  = useNavigate();
 
   const [form,  setForm]  = useState({ email: '', password: '' });
-  const [error, setError] = useState(
-    new URLSearchParams(window.location.search).get('error') === 'google'
-      ? 'Prijava putem Googlea nije uspjela.' : ''
-  );
+  const [error, setError] = useState(() => {
+    const e = new URLSearchParams(window.location.search).get('error');
+    if (e === 'google') return 'Prijava putem Googlea nije uspjela.';
+    if (e === 'blocked') return 'Račun je blokiran.';
+    return '';
+  });
   const [busy,  setBusy]  = useState(false);
 
   function handle(e) {
