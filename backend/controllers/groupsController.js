@@ -1,4 +1,5 @@
 const pool = require("../db/pool");
+const crypto = require("crypto");
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -468,6 +469,161 @@ async function revokeInvitation(req, res, next) {
   }
 }
 
+// ── Pozivni linkovi ──────────────────────────────────────────────────────────
+
+const LINK_DAYS = 7;
+
+async function activeLink(groupId) {
+  const { rows } = await pool.query(
+    `SELECT token, created_at, expires_at FROM group_invite_links
+     WHERE group_id = $1 AND revoked_at IS NULL AND expires_at > now()`,
+    [groupId],
+  );
+  return rows[0] ?? null;
+}
+
+// GET /api/groups/:id/invite-link — trenutni aktivni link (admin/owner) ili null
+async function getInviteLink(req, res, next) {
+  try {
+    requireRole("admin", await getMemberRole(req.params.id, req.user.id));
+    res.json(await activeLink(req.params.id));
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/groups/:id/invite-link — novi link; stari prestaje vrijediti
+async function createInviteLink(req, res, next) {
+  const client = await pool.connect();
+  try {
+    requireRole("admin", await getMemberRole(req.params.id, req.user.id));
+    const token = crypto.randomBytes(18).toString("base64url");
+
+    await client.query("BEGIN");
+    await client.query(
+      `UPDATE group_invite_links SET revoked_at = now()
+       WHERE group_id = $1 AND revoked_at IS NULL`,
+      [req.params.id],
+    );
+    const { rows } = await client.query(
+      `INSERT INTO group_invite_links (group_id, token, created_by, expires_at)
+       VALUES ($1, $2, $3, now() + make_interval(days => $4))
+       RETURNING token, created_at, expires_at`,
+      [req.params.id, token, req.user.id, LINK_DAYS],
+    );
+    await client.query("COMMIT");
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    next(err);
+  } finally {
+    client.release();
+  }
+}
+
+// DELETE /api/groups/:id/invite-link — poništi link
+async function revokeInviteLink(req, res, next) {
+  try {
+    requireRole("admin", await getMemberRole(req.params.id, req.user.id));
+    await pool.query(
+      `UPDATE group_invite_links SET revoked_at = now()
+       WHERE group_id = $1 AND revoked_at IS NULL`,
+      [req.params.id],
+    );
+    res.json({ message: "Link za pozivanje je poništen." });
+  } catch (err) {
+    next(err);
+  }
+}
+
+const LINK_INVALID = "Link za pozivanje nije valjan. Možda je istekao ili je poništen. Zatraži novi od administratora grupe.";
+
+// Grupa za valjani token (link aktivan, grupa nije obrisana) ili null
+async function groupForToken(db, token) {
+  const { rows } = await db.query(
+    `SELECT g.id, g.name, g.description, l.expires_at,
+            (SELECT count(*)::int FROM group_members m WHERE m.group_id = g.id) AS member_count
+     FROM group_invite_links l
+     JOIN groups g ON g.id = l.group_id
+     WHERE l.token = $1 AND l.revoked_at IS NULL AND l.expires_at > now()
+       AND g.deleted_at IS NULL`,
+    [token],
+  );
+  return rows[0] ?? null;
+}
+
+// GET /api/groups/join/:token — pregled grupe prije pridruživanja
+async function previewJoin(req, res, next) {
+  try {
+    const group = await groupForToken(pool, req.params.token);
+    if (!group) return res.status(404).json({ error: LINK_INVALID });
+    const role = await getMemberRole(group.id, req.user.id);
+    res.json({ ...group, already_member: Boolean(role) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/groups/join/:token — pridruživanje preko linka
+async function joinByLink(req, res, next) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const group = await groupForToken(client, req.params.token);
+    if (!group) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: LINK_INVALID });
+    }
+
+    const ins = await client.query(
+      `INSERT INTO group_members (group_id, user_id, role)
+       VALUES ($1, $2, 'member')
+       ON CONFLICT DO NOTHING`,
+      [group.id, req.user.id],
+    );
+    const joined = ins.rowCount > 0;
+
+    // Otvorena osobna pozivnica u istu grupu više nije potrebna
+    if (joined) {
+      await client.query(
+        `UPDATE group_invitations SET status = 'accepted', responded_at = now()
+         WHERE group_id = $1 AND invited_user_id = $2 AND status = 'pending'`,
+        [group.id, req.user.id],
+      );
+    }
+    await client.query("COMMIT");
+
+    if (joined) {
+      try {
+        await pool.query(
+          `INSERT INTO notifications (user_id, type, actor_id, group_id, payload, dedupe_key)
+           SELECT gm.user_id, 'group_member_joined', $1::uuid, g.id,
+                  jsonb_build_object('group_name', g.name, 'actor_name', u.display_name),
+                  'joined:' || g.id::text || ':' || $1::text
+           FROM group_members gm, groups g, users u
+           WHERE gm.group_id = $2::uuid AND gm.user_id <> $1::uuid
+             AND g.id = $2::uuid AND u.id = $1::uuid
+           ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+          [req.user.id, group.id],
+        );
+      } catch (notifErr) {
+        console.error("Obavijest o pridruživanju nije stvorena:", notifErr.message);
+      }
+    }
+
+    res.status(joined ? 201 : 200).json({
+      group_id: group.id,
+      already_member: !joined,
+      message: joined ? `Pridružio/la si se grupi „${group.name}”.` : "Već si član ove grupe.",
+    });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    next(err);
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   listMyGroups,
   createGroup,
@@ -481,4 +637,9 @@ module.exports = {
   sendInvitation,
   respondToInvitation,
   revokeInvitation,
+  getInviteLink,
+  createInviteLink,
+  revokeInviteLink,
+  previewJoin,
+  joinByLink,
 };

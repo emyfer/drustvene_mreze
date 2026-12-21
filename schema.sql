@@ -550,3 +550,20 @@ CREATE TRIGGER events_log_cancelled
   FOR EACH ROW
   WHEN (OLD.status = 'confirmed' AND NEW.status = 'cancelled')
   EXECUTE FUNCTION log_confirmed_event_cancelled();
+
+
+-- =====================================================================
+-- Pozivni linkovi za grupe. Link može iskoristiti više ljudi dok ne istekne ili se ne poništi.
+-- Grupa ima najviše jedan aktivan link; novi link poništava stari.
+-- =====================================================================
+CREATE TABLE group_invite_links (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id    uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  token       text NOT NULL UNIQUE,
+  created_by  uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  expires_at  timestamptz NOT NULL,
+  revoked_at  timestamptz
+);
+CREATE UNIQUE INDEX group_invite_links_one_active
+  ON group_invite_links (group_id) WHERE revoked_at IS NULL;

@@ -6,8 +6,20 @@ const c = require('../controllers/groupsController');
 
 validate.uuidParams(router);
 
+// Token pozivnog linka: base64url, provjera prije upita u bazu
+router.param('token', (req, res, next, token) => {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) {
+    return res.status(404).json({ error: 'Link za pozivanje nije valjan.' });
+  }
+  next();
+});
+
 // Sve rute zahtijevaju autentifikaciju
 router.use(auth);
+
+// Pridruživanje preko linka (mora biti prije /:id ruta)
+router.get('/join/:token',  c.previewJoin);
+router.post('/join/:token', c.joinByLink);
 
 // Grupe
 router.get('/',          c.listMyGroups);
@@ -49,5 +61,10 @@ router.post('/:id/invitations',
   c.sendInvitation
 );
 router.delete('/:id/invitations/:invId', c.revokeInvitation);
+
+// Pozivni link (admin/owner)
+router.get('/:id/invite-link',    c.getInviteLink);
+router.post('/:id/invite-link',   c.createInviteLink);
+router.delete('/:id/invite-link', c.revokeInviteLink);
 
 module.exports = router;

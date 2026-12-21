@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { api } from "../api";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useConfirm } from "../components/ConfirmDialog";
 
@@ -75,7 +76,7 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
     const message = alone
       ? `Ti si jedini član, pa će se grupa „${group.name}” obrisati.`
       : isOwner
-        ? "Vlasništvo će automatski prijeći na drugog člana (prvo na admina, inače na najstarijeg člana)."
+        ? "Vlasništvo će automatski prijeći na najstarijeg člana."
         : `Više nećeš vidjeti događaje grupe „${group.name}”.`;
     if (
       !(await confirmDialog({
@@ -224,6 +225,8 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
               </form>
             </div>
           )}
+
+          {canManage && <InviteLinkSection groupId={group.id} onError={handleError} />}
         </div>
 
         {/* Podnožje */}
@@ -249,6 +252,143 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
 }
 
 // ── Kreiranje grupe ────────────────────────────────────────────────────────────
+
+// ── Pozivni link (admin/owner) ────────────────────────────────────────────────
+
+function formatDate(iso) {
+  return new Date(iso).toLocaleString("hr-HR", {
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function InviteLinkSection({ groupId, onError }) {
+  const confirmDialog = useConfirm();
+  const [link, setLink] = useState(undefined); // undefined = učitavanje, null = nema linka
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    api
+      .get(`/api/groups/${groupId}/invite-link`)
+      .then(setLink)
+      .catch((err) => {
+        setLink(null);
+        onError(err);
+      });
+  }, [groupId]);
+
+  const url = link ? `${window.location.origin}/join/${link.token}` : "";
+
+  async function create() {
+    if (link) {
+      const ok = await confirmDialog({
+        title: "Novi link za pozivanje?",
+        message: "Trenutni link prestat će vrijediti. Tko ga još nije iskoristio, trebat će novi.",
+        confirmText: "Stvori novi",
+      });
+      if (!ok) return;
+    }
+    setBusy(true);
+    try {
+      setLink(await api.post(`/api/groups/${groupId}/invite-link`));
+      setCopied(false);
+    } catch (err) {
+      onError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revoke() {
+    const ok = await confirmDialog({
+      title: "Poništiti link?",
+      message: "Link više neće raditi. Članovi koji su se već pridružili ostaju u grupi.",
+      confirmText: "Poništi",
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api.delete(`/api/groups/${groupId}/invite-link`);
+      setLink(null);
+    } catch (err) {
+      onError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard nije dostupan (npr. http na mobitelu): označi tekst za ručno kopiranje
+      document.getElementById(`invite-link-${groupId}`)?.select();
+    }
+  }
+
+  if (link === undefined) return null;
+
+  return (
+    <div>
+      <p className="text-xs font-semibold text-gray-500 uppercase mb-2">
+        Link za pozivanje
+      </p>
+      {link ? (
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <input
+              id={`invite-link-${groupId}`}
+              readOnly
+              value={url}
+              onFocus={(e) => e.target.select()}
+              className="flex-1 min-w-0 text-sm border border-gray-300 rounded-lg px-3 py-2 bg-gray-50 text-gray-700"
+            />
+            <button
+              onClick={copy}
+              className="bg-blue-600 hover:bg-blue-700 text-white text-sm px-3 rounded-lg transition-colors whitespace-nowrap"
+            >
+              {copied ? "Kopirano ✓" : "Kopiraj"}
+            </button>
+          </div>
+          <p className="text-xs text-gray-400">
+            Svatko s linkom može se pridružiti do {formatDate(link.expires_at)}.
+          </p>
+          <div className="flex gap-4">
+            <button
+              onClick={create}
+              disabled={busy}
+              className="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50"
+            >
+              Novi link
+            </button>
+            <button
+              onClick={revoke}
+              disabled={busy}
+              className="text-xs text-red-600 hover:text-red-800 disabled:opacity-50"
+            >
+              Poništi link
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          onClick={create}
+          disabled={busy}
+          className="text-sm text-blue-600 hover:text-blue-800 font-medium disabled:opacity-50"
+        >
+          {busy ? "Trenutak…" : "+ Stvori link za pozivanje"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 function CreateGroupModal({ onClose, onCreate }) {
   const [form, setForm] = useState({ name: "", description: "" });
@@ -442,6 +582,17 @@ export default function Groups() {
   useEffect(() => {
     loadGroups();
   }, []);
+
+  // Dolazak sa stranice /join: otvori grupu kojoj se korisnik upravo pridružio
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openGroupId = location.state?.openGroupId;
+  useEffect(() => {
+    if (!openGroupId || loading) return;
+    const g = groups.find((x) => x.id === openGroupId);
+    if (g) setSelected(g);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [openGroupId, loading, groups]);
 
   return (
     <div>

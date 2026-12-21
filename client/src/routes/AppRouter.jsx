@@ -10,6 +10,7 @@ import AuthCallback from "../pages/AuthCallback";
 import Register from "../pages/Register";
 import Events from "../pages/Events";
 import Groups from "../pages/Groups";
+import JoinGroup from "../pages/JoinGroup";
 import Me from "../pages/Me";
 
 export default function AppRouter() {
@@ -30,6 +31,7 @@ export default function AppRouter() {
               <Route path="/events" element={<Events />} />
               <Route path="/events/:eventId" element={<Events />} />
               <Route path="/groups" element={<Groups />} />
+            <Route path="/join/:token" element={<JoinGroup />} />
               <Route path="/me" element={<Me />} />
             </Route>
 
