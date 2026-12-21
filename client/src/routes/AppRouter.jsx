@@ -3,6 +3,8 @@ import { AuthProvider } from "../context/AuthContext";
 import ProtectedRoute from "../components/ProtectedRoute";
 import { ConfirmProvider } from "../components/ConfirmDialog";
 
+import ConsentGate, { ConsentPage } from "../components/ConsentGate";
+
 import Login from "../pages/Login";
 import AuthCallback from "../pages/AuthCallback";
 import Register from "../pages/Register";
@@ -15,23 +17,25 @@ export default function AppRouter() {
     <BrowserRouter>
       <AuthProvider>
         <ConfirmProvider>
-        <Routes>
-          {/* Javne rute */}
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/auth/callback" element={<AuthCallback />} />
+          <ConsentGate />
+          <Routes>
+            {/* Javne rute */}
+            <Route path="/obavijest" element={<ConsentPage />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/auth/callback" element={<AuthCallback />} />
 
-          {/* Zaštićene rute — Navbar + layout unutar ProtectedRoute */}
-          <Route element={<ProtectedRoute />}>
-            <Route path="/events" element={<Events />} />
-            <Route path="/events/:eventId" element={<Events />} />
-            <Route path="/groups" element={<Groups />} />
-            <Route path="/me" element={<Me />} />
-          </Route>
+            {/* Zaštićene rute — Navbar + layout unutar ProtectedRoute */}
+            <Route element={<ProtectedRoute />}>
+              <Route path="/events" element={<Events />} />
+              <Route path="/events/:eventId" element={<Events />} />
+              <Route path="/groups" element={<Groups />} />
+              <Route path="/me" element={<Me />} />
+            </Route>
 
-          {/* Fallback */}
-          <Route path="*" element={<Navigate to="/events" replace />} />
-        </Routes>
+            {/* Fallback */}
+            <Route path="*" element={<Navigate to="/events" replace />} />
+          </Routes>
         </ConfirmProvider>
       </AuthProvider>
     </BrowserRouter>
