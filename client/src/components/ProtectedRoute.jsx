@@ -1,9 +1,11 @@
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { rememberRedirect } from '../postLoginRedirect';
 import Navbar from './Navbar';
 
 export default function ProtectedRoute() {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -14,6 +16,8 @@ export default function ProtectedRoute() {
   }
 
   if (!user) {
+    // Zapamti traženu stranicu (npr. link na događaj) da se nakon prijave vratimo na nju
+    rememberRedirect(location.pathname + location.search);
     return <Navigate to="/login" replace />;
   }
 

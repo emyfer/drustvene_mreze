@@ -196,31 +196,89 @@ async function updateMemberRole(req, res, next) {
   }
 }
 
-// DELETE /api/groups/:id/members/:userId — uklanjanje člana
+// DELETE /api/groups/:id/members/:userId
+// - sebe: izlazak iz grupe (smije svatko, i vlasnik)
+// - drugoga: izbacivanje (samo vlasnik)
+// Ako vlasnik izađe, vlasništvo prelazi na najstarijeg admina, a ako ga nema, na najstarijeg člana.
+// Ako nema nikoga drugoga, grupa se briše (soft delete).
 async function removeMember(req, res, next) {
+  const client = await pool.connect();
   try {
     const { id, userId } = req.params;
-    const myRole = await getMemberRole(id, req.user.id);
-
-    // Vlastiti izlaz ili admin/owner uklanja drugoga
     const isSelf = req.user.id === userId;
-    if (!isSelf) requireRole("admin", myRole);
 
-    const targetRole = await getMemberRole(id, userId);
-    if (targetRole === "owner" && !isSelf) {
-      return res.status(403).json({ error: "Ne možete ukloniti ownera." });
+    await client.query("BEGIN");
+
+    // Zaključaj grupu da dva istovremena izlaska ne ostave grupu bez vlasnika
+    const grp = await client.query(
+      "SELECT id FROM groups WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+      [id],
+    );
+    if (!grp.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Grupa nije pronađena." });
     }
 
-    const { rowCount } = await pool.query(
+    const roles = await client.query(
+      "SELECT user_id, role FROM group_members WHERE group_id = $1 AND user_id = ANY($2::uuid[])",
+      [id, [req.user.id, userId]],
+    );
+    const roleOf = (uid) => roles.rows.find((r) => r.user_id === uid)?.role;
+    const myRole = roleOf(req.user.id);
+    const targetRole = roleOf(userId);
+
+    if (!myRole) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Niste član ove grupe." });
+    }
+    if (!isSelf && myRole !== "owner") {
+      await client.query("ROLLBACK");
+      return res
+        .status(403)
+        .json({ error: "Samo vlasnik može izbaciti člana." });
+    }
+    if (!targetRole) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Korisnik nije član grupe." });
+    }
+
+    await client.query(
       "DELETE FROM group_members WHERE group_id = $1 AND user_id = $2",
       [id, userId],
     );
-    if (rowCount === 0)
-      return res.status(404).json({ error: "Korisnik nije član grupe." });
 
-    res.json({ message: "Korisnik uklonjen iz grupe." });
+    let result = { message: isSelf ? "Napustili ste grupu." : "Korisnik uklonjen iz grupe." };
+
+    if (targetRole === "owner") {
+      const next = await client.query(
+        `SELECT user_id FROM group_members
+         WHERE group_id = $1
+         ORDER BY (role = 'admin') DESC, joined_at
+         LIMIT 1`,
+        [id],
+      );
+      if (next.rows[0]) {
+        await client.query(
+          "UPDATE group_members SET role = 'owner' WHERE group_id = $1 AND user_id = $2",
+          [id, next.rows[0].user_id],
+        );
+        result.new_owner_id = next.rows[0].user_id;
+      } else {
+        await client.query(
+          "UPDATE groups SET deleted_at = now() WHERE id = $1",
+          [id],
+        );
+        result.group_deleted = true;
+      }
+    }
+
+    await client.query("COMMIT");
+    res.json(result);
   } catch (err) {
+    await client.query("ROLLBACK");
     next(err);
+  } finally {
+    client.release();
   }
 }
 

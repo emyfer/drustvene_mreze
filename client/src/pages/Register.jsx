@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ThemeToggle from '../components/ThemeToggle';
+import { consumeRedirect } from '../postLoginRedirect';
 
 export default function Register() {
   const { register } = useAuth();
@@ -29,7 +30,7 @@ export default function Register() {
     setBusy(true);
     try {
       await register(form);
-      navigate('/events');
+      navigate(consumeRedirect(), { replace: true });
     } catch (err) {
       setError(err.message || 'Greška pri registraciji.');
     } finally {

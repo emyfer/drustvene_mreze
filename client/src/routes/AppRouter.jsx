@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "../context/AuthContext";
 import ProtectedRoute from "../components/ProtectedRoute";
+import { ConfirmProvider } from "../components/ConfirmDialog";
 
 import Login from "../pages/Login";
 import AuthCallback from "../pages/AuthCallback";
@@ -13,6 +14,7 @@ export default function AppRouter() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ConfirmProvider>
         <Routes>
           {/* Javne rute */}
           <Route path="/login" element={<Login />} />
@@ -22,6 +24,7 @@ export default function AppRouter() {
           {/* Zaštićene rute — Navbar + layout unutar ProtectedRoute */}
           <Route element={<ProtectedRoute />}>
             <Route path="/events" element={<Events />} />
+            <Route path="/events/:eventId" element={<Events />} />
             <Route path="/groups" element={<Groups />} />
             <Route path="/me" element={<Me />} />
           </Route>
@@ -29,6 +32,7 @@ export default function AppRouter() {
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/events" replace />} />
         </Routes>
+        </ConfirmProvider>
       </AuthProvider>
     </BrowserRouter>
   );

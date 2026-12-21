@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ThemeToggle from '../components/ThemeToggle';
+import { consumeRedirect } from '../postLoginRedirect';
 
 export default function Login() {
   const { login } = useAuth();
@@ -24,7 +25,7 @@ export default function Login() {
     setBusy(true);
     try {
       await login(form.email, form.password);
-      navigate('/events');
+      navigate(consumeRedirect(), { replace: true });
     } catch (err) {
       setError(err.message || 'Greška pri prijavi.');
     } finally {

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { consumeRedirect } from '../postLoginRedirect';
 
 // Backend preusmjerava ovdje s tokenom u fragmentu: /auth/callback#token=...
 export default function AuthCallback() {
@@ -18,7 +19,7 @@ export default function AuthCallback() {
     if (!token) { navigate('/login?error=google', { replace: true }); return; }
 
     loginWithToken(token)
-      .then(() => navigate('/events', { replace: true }))
+      .then(() => navigate(consumeRedirect(), { replace: true }))
       .catch(() => navigate('/login?error=google', { replace: true }));
   }, [loginWithToken, navigate]);
 
