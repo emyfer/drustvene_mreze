@@ -41,6 +41,14 @@ const passwordLimiter = limiter({
   message: 'Previše neuspjelih pokušaja promjene lozinke. Pokušaj ponovno za nekoliko minuta.',
 });
 
+// Metrike: pogrešni pokušaji ključa se broje, uspješni ne.
+const metricsLimiter = limiter({
+  windowMs: 15 * MIN,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  message: 'Previše neuspjelih pokušaja. Pokušaj ponovno za nekoliko minuta.',
+});
+
 // Opća zaštita cijelog API-ja od zasipanja zahtjevima.
 const apiLimiter = limiter({
   windowMs: MIN,
@@ -48,4 +56,4 @@ const apiLimiter = limiter({
   message: 'Previše zahtjeva. Pričekaj trenutak i pokušaj ponovno.',
 });
 
-module.exports = { loginLimiter, registerLimiter, passwordLimiter, apiLimiter };
+module.exports = { loginLimiter, registerLimiter, passwordLimiter, metricsLimiter, apiLimiter };

@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const { trackActivity } = require("../services/metrics");
 
 /**
  * Provjerava JWT iz Authorization: Bearer <token> headera.
@@ -14,6 +15,7 @@ function auth(req, res, next) {
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     req.user = { id: payload.sub, email: payload.email };
+    trackActivity(payload.sub);
     next();
   } catch (err) {
     return res.status(401).json({ error: "Nevažeći ili istekli token." });

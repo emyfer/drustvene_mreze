@@ -505,3 +505,48 @@ LANGUAGE sql AS $$
   )
   SELECT count(*)::int FROM ins;
 $$;
+
+-- =====================================================================
+-- Metrike: aktivnost korisnika po danu (dan se računa po zagrebačkom vremenu)
+-- =====================================================================
+CREATE TABLE user_activity (
+  user_id  uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day      date NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
+CREATE INDEX user_activity_day_idx ON user_activity (day);
+
+-- Broj različitih korisnika koji su koristili aplikaciju taj dan.
+CREATE VIEW daily_active_users AS
+  SELECT day, count(*)::int AS active_users
+  FROM user_activity
+  GROUP BY day
+  ORDER BY day DESC;
+
+
+-- Sudionici (glas 'yes') čije je potvrđeno druženje naknadno otkazano.
+-- Prijelaz 'confirmed' -> 'cancelled' bilježi se triggerom jer povijest statusa ne postoji.
+CREATE TABLE event_cancellations (
+  id            bigserial PRIMARY KEY,
+  event_id      uuid NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id       uuid NOT NULL REFERENCES users(id)  ON DELETE CASCADE,
+  cancelled_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX event_cancellations_user_idx  ON event_cancellations (user_id);
+CREATE INDEX event_cancellations_event_idx ON event_cancellations (event_id);
+
+CREATE FUNCTION log_confirmed_event_cancelled() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO event_cancellations (event_id, user_id)
+  SELECT NEW.id, v.user_id
+  FROM event_votes v
+  WHERE v.event_id = NEW.id AND v.vote = 'yes';
+  RETURN NULL;
+END $$;
+
+CREATE TRIGGER events_log_cancelled
+  AFTER UPDATE OF status ON events
+  FOR EACH ROW
+  WHEN (OLD.status = 'confirmed' AND NEW.status = 'cancelled')
+  EXECUTE FUNCTION log_confirmed_event_cancelled();
