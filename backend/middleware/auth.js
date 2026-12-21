@@ -33,7 +33,11 @@ async function auth(req, res, next) {
         .status(401)
         .json({ error: "Račun je blokiran.", code: "account_disabled" });
     }
-    req.user = { id: payload.sub, email: payload.email, is_app_admin: rows[0].is_app_admin };
+    req.user = {
+      id: payload.sub,
+      email: payload.email,
+      is_app_admin: rows[0].is_app_admin,
+    };
   } catch (err) {
     return next(err); // baza nedostupna -> 503 iz error handlera
   }

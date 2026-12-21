@@ -1,4 +1,4 @@
-const pool = require('../db/pool');
+const pool = require("../db/pool");
 
 // ── Tagovi ────────────────────────────────────────────────────────────────────
 
@@ -6,7 +6,7 @@ const pool = require('../db/pool');
 async function listTags(req, res, next) {
   try {
     const { q } = req.query;
-    let query = 'SELECT id, name FROM tags';
+    let query = "SELECT id, name FROM tags";
     const params = [];
 
     if (q) {
@@ -14,7 +14,7 @@ async function listTags(req, res, next) {
       query += ` WHERE name ILIKE $1`;
     }
 
-    query += ' ORDER BY name';
+    query += " ORDER BY name";
 
     const { rows } = await pool.query(query, params);
     res.json(rows);
@@ -32,7 +32,7 @@ async function createTag(req, res, next) {
       `INSERT INTO tags (name) VALUES ($1)
        ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
        RETURNING id, name`,
-      [name.trim()]
+      [name.trim()],
     );
     res.status(201).json(rows[0]);
   } catch (err) {
@@ -51,7 +51,7 @@ async function listEventTags(req, res, next) {
        JOIN tags t ON t.id = et.tag_id
        WHERE et.event_id = $1
        ORDER BY t.name`,
-      [req.params.eventId]
+      [req.params.eventId],
     );
     res.json(rows);
   } catch (err) {
@@ -68,34 +68,39 @@ async function setEventTags(req, res, next) {
 
     // Provjeri da je korisnik kreator
     const { rows: ev } = await client.query(
-      'SELECT created_by FROM events WHERE id = $1 AND deleted_at IS NULL',
-      [eventId]
+      "SELECT created_by FROM events WHERE id = $1 AND deleted_at IS NULL",
+      [eventId],
     );
-    if (!ev[0]) return res.status(404).json({ error: 'Događaj nije pronađen.' });
+    if (!ev[0])
+      return res.status(404).json({ error: "Događaj nije pronađen." });
     if (ev[0].created_by !== req.user.id) {
-      return res.status(403).json({ error: 'Samo kreator može mijenjati tagove.' });
+      return res
+        .status(403)
+        .json({
+          error: "Tagove može mijenjati samo onaj tko je stvorio događaj.",
+        });
     }
 
-    await client.query('BEGIN');
-    await client.query('DELETE FROM event_tags WHERE event_id = $1', [eventId]);
+    await client.query("BEGIN");
+    await client.query("DELETE FROM event_tags WHERE event_id = $1", [eventId]);
 
     if (tag_ids && tag_ids.length > 0) {
-      const values = tag_ids.map((_, i) => `($1, $${i + 2})`).join(', ');
+      const values = tag_ids.map((_, i) => `($1, $${i + 2})`).join(", ");
       await client.query(
         `INSERT INTO event_tags (event_id, tag_id) VALUES ${values}`,
-        [eventId, ...tag_ids]
+        [eventId, ...tag_ids],
       );
     }
 
-    await client.query('COMMIT');
+    await client.query("COMMIT");
 
     const { rows } = await client.query(
       `SELECT t.id, t.name FROM event_tags et JOIN tags t ON t.id = et.tag_id WHERE et.event_id = $1 ORDER BY t.name`,
-      [eventId]
+      [eventId],
     );
     res.json(rows);
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query("ROLLBACK");
     next(err);
   } finally {
     client.release();
@@ -113,7 +118,7 @@ async function listMyInterests(req, res, next) {
        JOIN tags t ON t.id = ui.tag_id
        WHERE ui.user_id = $1
        ORDER BY t.name`,
-      [req.user.id]
+      [req.user.id],
     );
     res.json(rows);
   } catch (err) {
@@ -127,26 +132,28 @@ async function setMyInterests(req, res, next) {
   try {
     const { tag_ids } = req.body;
 
-    await client.query('BEGIN');
-    await client.query('DELETE FROM user_interests WHERE user_id = $1', [req.user.id]);
+    await client.query("BEGIN");
+    await client.query("DELETE FROM user_interests WHERE user_id = $1", [
+      req.user.id,
+    ]);
 
     if (tag_ids && tag_ids.length > 0) {
-      const values = tag_ids.map((_, i) => `($1, $${i + 2})`).join(', ');
+      const values = tag_ids.map((_, i) => `($1, $${i + 2})`).join(", ");
       await client.query(
         `INSERT INTO user_interests (user_id, tag_id) VALUES ${values}`,
-        [req.user.id, ...tag_ids]
+        [req.user.id, ...tag_ids],
       );
     }
 
-    await client.query('COMMIT');
+    await client.query("COMMIT");
 
     const { rows } = await client.query(
       `SELECT t.id, t.name FROM user_interests ui JOIN tags t ON t.id = ui.tag_id WHERE ui.user_id = $1 ORDER BY t.name`,
-      [req.user.id]
+      [req.user.id],
     );
     res.json(rows);
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query("ROLLBACK");
     next(err);
   } finally {
     client.release();
@@ -154,7 +161,10 @@ async function setMyInterests(req, res, next) {
 }
 
 module.exports = {
-  listTags, createTag,
-  listEventTags, setEventTags,
-  listMyInterests, setMyInterests,
+  listTags,
+  createTag,
+  listEventTags,
+  setEventTags,
+  listMyInterests,
+  setMyInterests,
 };

@@ -1,15 +1,15 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const auth = require('../middleware/auth');
-const validate = require('../middleware/validate');
-const c = require('../controllers/groupsController');
+const auth = require("../middleware/auth");
+const validate = require("../middleware/validate");
+const c = require("../controllers/groupsController");
 
 validate.uuidParams(router);
 
 // Token pozivnog linka: base64url, provjera prije upita u bazu
-router.param('token', (req, res, next, token) => {
+router.param("token", (req, res, next, token) => {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) {
-    return res.status(404).json({ error: 'Link za pozivanje nije valjan.' });
+    return res.status(404).json({ error: "Link za pozivanje nije valjan." });
   }
   next();
 });
@@ -18,53 +18,72 @@ router.param('token', (req, res, next, token) => {
 router.use(auth);
 
 // Pridruživanje preko linka (mora biti prije /:id ruta)
-router.get('/join/:token',  c.previewJoin);
-router.post('/join/:token', c.joinByLink);
+router.get("/join/:token", c.previewJoin);
+router.post("/join/:token", c.joinByLink);
 
 // Grupe
-router.get('/',          c.listMyGroups);
-router.post('/',
+router.get("/", c.listMyGroups);
+router.post(
+  "/",
   validate({
-    name:        { required: true, type: 'string', trim: true, minLength: 1, maxLength: 200 },
-    description: { type: 'string', maxLength: 2000 },
+    name: {
+      required: true,
+      type: "string",
+      trim: true,
+      minLength: 1,
+      maxLength: 200,
+    },
+    description: { type: "string", maxLength: 2000 },
   }),
-  c.createGroup
+  c.createGroup,
 );
-router.get('/:id',       c.getGroup);
-router.patch('/:id',
+router.get("/:id", c.getGroup);
+router.patch(
+  "/:id",
   validate({
-    name:        { type: 'string', trim: true, minLength: 1, maxLength: 200 },
-    description: { type: 'string', maxLength: 2000 },
+    name: { type: "string", trim: true, minLength: 1, maxLength: 200 },
+    description: { type: "string", maxLength: 2000 },
   }),
-  c.updateGroup
+  c.updateGroup,
 );
-router.delete('/:id',    c.deleteGroup);
+router.delete("/:id", c.deleteGroup);
 
 // Pozivnice — inbox (mora biti prije /:id ruta)
-router.get('/invitations/inbox',          c.listInbox);
-router.patch('/invitations/:invId',
-  validate({ action: { required: true, oneOf: ['accepted', 'declined'] } }),
-  c.respondToInvitation
+router.get("/invitations/inbox", c.listInbox);
+router.patch(
+  "/invitations/:invId",
+  validate({ action: { required: true, oneOf: ["accepted", "declined"] } }),
+  c.respondToInvitation,
 );
 
 // Članovi
-router.get('/:id/members',              c.listMembers);
-router.patch('/:id/members/:userId',
-  validate({ role: { required: true, oneOf: ['admin', 'member'] } }),
-  c.updateMemberRole
+router.get("/:id/members", c.listMembers);
+router.patch(
+  "/:id/members/:userId",
+  validate({ role: { required: true, oneOf: ["admin", "member"] } }),
+  c.updateMemberRole,
 );
-router.delete('/:id/members/:userId',   c.removeMember);
+router.delete("/:id/members/:userId", c.removeMember);
 
 // Slanje i opoziv pozivnica
-router.post('/:id/invitations',
-  validate({ username: { required: true, type: 'string', trim: true, minLength: 1, maxLength: 30 } }),
-  c.sendInvitation
+router.post(
+  "/:id/invitations",
+  validate({
+    username: {
+      required: true,
+      type: "string",
+      trim: true,
+      minLength: 1,
+      maxLength: 30,
+    },
+  }),
+  c.sendInvitation,
 );
-router.delete('/:id/invitations/:invId', c.revokeInvitation);
+router.delete("/:id/invitations/:invId", c.revokeInvitation);
 
 // Pozivni link (admin/owner)
-router.get('/:id/invite-link',    c.getInviteLink);
-router.post('/:id/invite-link',   c.createInviteLink);
-router.delete('/:id/invite-link', c.revokeInviteLink);
+router.get("/:id/invite-link", c.getInviteLink);
+router.post("/:id/invite-link", c.createInviteLink);
+router.delete("/:id/invite-link", c.revokeInviteLink);
 
 module.exports = router;

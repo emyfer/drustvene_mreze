@@ -1,4 +1,4 @@
-const pool = require('../db/pool');
+const pool = require("../db/pool");
 
 // GET /api/notifications — lista obavijesti za prijavljenog korisnika
 async function listNotifications(req, res, next) {
@@ -15,8 +15,8 @@ async function listNotifications(req, res, next) {
     `;
     const params = [req.user.id];
 
-    if (unread_only === 'true') {
-      query += ' AND n.read_at IS NULL';
+    if (unread_only === "true") {
+      query += " AND n.read_at IS NULL";
     }
 
     params.push(Number(limit), Number(offset));
@@ -33,8 +33,8 @@ async function listNotifications(req, res, next) {
 async function unreadCount(req, res, next) {
   try {
     const { rows } = await pool.query(
-      'SELECT count(*)::int AS count FROM notifications WHERE user_id = $1 AND read_at IS NULL',
-      [req.user.id]
+      "SELECT count(*)::int AS count FROM notifications WHERE user_id = $1 AND read_at IS NULL",
+      [req.user.id],
     );
     res.json({ count: rows[0].count });
   } catch (err) {
@@ -49,10 +49,11 @@ async function markRead(req, res, next) {
       `UPDATE notifications
        SET read_at = now()
        WHERE id = $1 AND user_id = $2 AND read_at IS NULL`,
-      [req.params.id, req.user.id]
+      [req.params.id, req.user.id],
     );
-    if (rowCount === 0) return res.status(404).json({ error: 'Obavijest nije pronađena.' });
-    res.json({ message: 'Obavijest označena kao pročitana.' });
+    if (rowCount === 0)
+      return res.status(404).json({ error: "Obavijest nije pronađena." });
+    res.json({ message: "Obavijest označena kao pročitana." });
   } catch (err) {
     next(err);
   }
@@ -64,7 +65,7 @@ async function markAllRead(req, res, next) {
     const { rowCount } = await pool.query(
       `UPDATE notifications SET read_at = now()
        WHERE user_id = $1 AND read_at IS NULL`,
-      [req.user.id]
+      [req.user.id],
     );
     res.json({ updated: rowCount });
   } catch (err) {
@@ -76,11 +77,12 @@ async function markAllRead(req, res, next) {
 async function deleteNotification(req, res, next) {
   try {
     const { rowCount } = await pool.query(
-      'DELETE FROM notifications WHERE id = $1 AND user_id = $2',
-      [req.params.id, req.user.id]
+      "DELETE FROM notifications WHERE id = $1 AND user_id = $2",
+      [req.params.id, req.user.id],
     );
-    if (rowCount === 0) return res.status(404).json({ error: 'Obavijest nije pronađena.' });
-    res.json({ message: 'Obavijest obrisana.' });
+    if (rowCount === 0)
+      return res.status(404).json({ error: "Obavijest nije pronađena." });
+    res.json({ message: "Obavijest obrisana." });
   } catch (err) {
     next(err);
   }
@@ -92,8 +94,8 @@ async function deleteNotification(req, res, next) {
 async function getPreferences(req, res, next) {
   try {
     const { rows } = await pool.query(
-      'SELECT type, in_app, email, push FROM notification_preferences WHERE user_id = $1',
-      [req.user.id]
+      "SELECT type, in_app, email, push FROM notification_preferences WHERE user_id = $1",
+      [req.user.id],
     );
     res.json(rows);
   } catch (err) {
@@ -116,7 +118,7 @@ async function upsertPreference(req, res, next) {
          email  = EXCLUDED.email,
          push   = EXCLUDED.push
        RETURNING *`,
-      [req.user.id, type, in_app ?? true, email ?? true, push ?? false]
+      [req.user.id, type, in_app ?? true, email ?? true, push ?? false],
     );
     res.json(rows[0]);
   } catch (err) {
@@ -128,8 +130,11 @@ async function upsertPreference(req, res, next) {
 
 // GET /api/notifications/push-public-key
 function getPushPublicKey(req, res) {
-  const { pushEnabled, publicKey } = require('../services/push');
-  if (!pushEnabled) return res.status(503).json({ error: 'Push obavijesti nisu konfigurirane.' });
+  const { pushEnabled, publicKey } = require("../services/push");
+  if (!pushEnabled)
+    return res
+      .status(503)
+      .json({ error: "Push obavijesti nisu konfigurirane." });
   res.json({ key: publicKey });
 }
 
@@ -137,8 +142,8 @@ function getPushPublicKey(req, res) {
 async function listPushSubscriptions(req, res, next) {
   try {
     const { rows } = await pool.query(
-      'SELECT id, endpoint, created_at FROM push_subscriptions WHERE user_id = $1',
-      [req.user.id]
+      "SELECT id, endpoint, created_at FROM push_subscriptions WHERE user_id = $1",
+      [req.user.id],
     );
     res.json(rows);
   } catch (err) {
@@ -156,7 +161,7 @@ async function addPushSubscription(req, res, next) {
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth
        RETURNING id, endpoint, created_at`,
-      [req.user.id, endpoint, p256dh, auth]
+      [req.user.id, endpoint, p256dh, auth],
     );
     res.status(201).json(rows[0]);
   } catch (err) {
@@ -168,18 +173,27 @@ async function addPushSubscription(req, res, next) {
 async function deletePushSubscription(req, res, next) {
   try {
     const { rowCount } = await pool.query(
-      'DELETE FROM push_subscriptions WHERE id = $1 AND user_id = $2',
-      [req.params.subId, req.user.id]
+      "DELETE FROM push_subscriptions WHERE id = $1 AND user_id = $2",
+      [req.params.subId, req.user.id],
     );
-    if (rowCount === 0) return res.status(404).json({ error: 'Pretplata nije pronađena.' });
-    res.json({ message: 'Push pretplata uklonjena.' });
+    if (rowCount === 0)
+      return res.status(404).json({ error: "Pretplata nije pronađena." });
+    res.json({ message: "Push pretplata uklonjena." });
   } catch (err) {
     next(err);
   }
 }
 
 module.exports = {
-  listNotifications, unreadCount, markRead, markAllRead, deleteNotification,
-  getPreferences, upsertPreference,
-  getPushPublicKey, listPushSubscriptions, addPushSubscription, deletePushSubscription,
+  listNotifications,
+  unreadCount,
+  markRead,
+  markAllRead,
+  deleteNotification,
+  getPreferences,
+  upsertPreference,
+  getPushPublicKey,
+  listPushSubscriptions,
+  addPushSubscription,
+  deletePushSubscription,
 };

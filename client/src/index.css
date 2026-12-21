@@ -69,11 +69,28 @@ body {
   --color-red-800: #fca5a5;
 
   --color-blue-50:  #10213f;
+  --color-blue-100: #172c55;
   --color-blue-200: #1e3a6e;
+  --color-blue-300: #2b4f8f;
   --color-blue-800: #93c5fd;
+
+  --color-amber-50:  #2d2008;
+  --color-amber-200: #6b4c12;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
 }
 
 /* bg-white i text-white ne smiju dijeliti varijablu (text-white je na gumbima) */
 .dark .bg-white { background-color: #1e293b; }
 .dark .text-blue-600 { color: #60a5fa; }
 .dark .text-green-700 { color: #86efac; }
+/* Tekst u bojama koje gumbi koriste kao pozadinu: mijenja se samo tekst, ne varijabla */
+.dark .text-blue-700 { color: #93c5fd; }
+.dark .text-red-600 { color: #f87171; }
+.dark .text-green-600 { color: #4ade80; }
+.dark .text-yellow-600 { color: #facc15; }
+/* Pravila iznad su jača od hover: klasa, pa hover treba ponoviti */
+.dark .hover\:text-blue-800:hover { color: #93c5fd; }
+.dark .hover\:text-red-800:hover { color: #fca5a5; }
+.dark .hover\:text-green-800:hover { color: #86efac; }

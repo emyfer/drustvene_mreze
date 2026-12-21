@@ -22,9 +22,9 @@ const pool = require("../db/pool");
      SELECT (SELECT count(*) FROM users)::int AS svi_korisnici,
             (SELECT count(*) FROM had)::int AS s_potvrdjenim,
             (SELECT count(DISTINCT user_id) FROM event_cancellations)::int AS s_otkazanim,
-            (SELECT count(DISTINCT event_id) FROM event_cancellations)::int AS otkazana_druzenja`,
+            (SELECT count(DISTINCT event_id) FROM event_cancellations)::int AS otkazani_dogadaji`,
   );
-  console.log("Potvrđena druženja koja su poslije otkazana:");
+  console.log("Potvrđeni događaji koji su poslije otkazani:");
   console.table(c);
   const { rows: per } = await pool.query(
     `SELECT user_id, count(DISTINCT event_id)::int AS otkazanih

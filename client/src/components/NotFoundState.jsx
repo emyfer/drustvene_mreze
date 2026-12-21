@@ -7,7 +7,9 @@ export default function NotFoundState({
 }) {
   return (
     <div className="text-center py-10 px-4">
-      <p className="text-4xl mb-3" aria-hidden="true">🔍</p>
+      <p className="text-4xl mb-3" aria-hidden="true">
+        🔍
+      </p>
       <h3 className="font-semibold text-gray-900 mb-1">{title}</h3>
       <p className="text-sm text-gray-500 mb-5">{message}</p>
       {onAction && (

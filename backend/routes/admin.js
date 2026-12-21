@@ -101,7 +101,9 @@ router.get(
       );
       res.json({
         totals: totals.rows[0],
-        events_by_status: Object.fromEntries(byStatus.map((r) => [r.status, r.n])),
+        events_by_status: Object.fromEntries(
+          byStatus.map((r) => [r.status, r.n]),
+        ),
         timezone: "Europe/Zagreb",
         daily_active_users: dau,
         cancelled_confirmed: cancelled,
@@ -150,7 +152,7 @@ async function setBlocked(req, res, next, block) {
   try {
     const { id } = req.params;
     if (block && id === req.user.id) {
-      return res.status(400).json({ error: "Ne možete blokirati sami sebe." });
+      return res.status(400).json({ error: "Ne možeš blokirati sam sebe." });
     }
     const result = await tx(async (client) => {
       const { rows } = await client.query(
@@ -158,31 +160,56 @@ async function setBlocked(req, res, next, block) {
         [id],
       );
       const u = rows[0];
-      if (!u) return { status: 404, body: { error: "Korisnik nije pronađen." } };
+      if (!u)
+        return { status: 404, body: { error: "Korisnik nije pronađen." } };
       if (block && u.is_app_admin) {
-        return { status: 400, body: { error: "Administratora aplikacije nije moguće blokirati." } };
+        return {
+          status: 400,
+          body: { error: "Admina aplikacije nije moguće blokirati." },
+        };
       }
       if (block === !!u.disabled_at) {
-        return { status: 409, body: { error: block ? "Korisnik je već blokiran." : "Korisnik nije blokiran." } };
+        return {
+          status: 409,
+          body: {
+            error: block
+              ? "Korisnik je već blokiran."
+              : "Korisnik nije blokiran.",
+          },
+        };
       }
       const upd = await client.query(
         `UPDATE users SET disabled_at = ${block ? "now()" : "NULL"} WHERE id = $1
          RETURNING disabled_at`,
         [id],
       );
-      await audit(client, req, block ? "user_block" : "user_unblock", "user", id, {
-        email: u.email,
-        display_name: u.display_name,
-      });
-      return { status: 200, body: { id, disabled_at: upd.rows[0].disabled_at } };
+      await audit(
+        client,
+        req,
+        block ? "user_block" : "user_unblock",
+        "user",
+        id,
+        {
+          email: u.email,
+          display_name: u.display_name,
+        },
+      );
+      return {
+        status: 200,
+        body: { id, disabled_at: upd.rows[0].disabled_at },
+      };
     });
     res.status(result.status).json(result.body);
   } catch (err) {
     next(err);
   }
 }
-router.post("/users/:id/block", (req, res, next) => setBlocked(req, res, next, true));
-router.delete("/users/:id/block", (req, res, next) => setBlocked(req, res, next, false));
+router.post("/users/:id/block", (req, res, next) =>
+  setBlocked(req, res, next, true),
+);
+router.delete("/users/:id/block", (req, res, next) =>
+  setBlocked(req, res, next, false),
+);
 
 // ── Grupe ────────────────────────────────────────────────────────────────────
 
@@ -215,7 +242,10 @@ router.get("/groups", LIST_QUERY, async (req, res, next) => {
 
 // Brisanje je meko (deleted_at), kao kad grupu ili druženje obriše vlasnik, pa se može vratiti.
 function softDelete(table, targetType, label) {
-  const notFound = { group: "Grupa nije pronađena.", event: "Druženje nije pronađeno." }[targetType];
+  const notFound = {
+    group: "Grupa nije pronađena.",
+    event: "Događaj nije pronađen.",
+  }[targetType];
   return (restore) => async (req, res, next) => {
     try {
       const result = await tx(async (client) => {
@@ -226,14 +256,31 @@ function softDelete(table, targetType, label) {
           [req.params.id],
         );
         if (!rows[0]) {
-          const exists = await client.query(`SELECT 1 FROM ${table} WHERE id = $1`, [req.params.id]);
+          const exists = await client.query(
+            `SELECT 1 FROM ${table} WHERE id = $1`,
+            [req.params.id],
+          );
           return exists.rowCount
-            ? { status: 409, body: { error: restore ? "Nije obrisano." : "Već je obrisano." } }
+            ? {
+                status: 409,
+                body: {
+                  error: restore ? "Nije obrisano." : "Već je obrisano.",
+                },
+              }
             : { status: 404, body: { error: notFound } };
         }
-        await audit(client, req, `${targetType}_${restore ? "restore" : "delete"}`, targetType,
-          req.params.id, { name: rows[0].label });
-        return { status: 200, body: { id: rows[0].id, deleted_at: rows[0].deleted_at } };
+        await audit(
+          client,
+          req,
+          `${targetType}_${restore ? "restore" : "delete"}`,
+          targetType,
+          req.params.id,
+          { name: rows[0].label },
+        );
+        return {
+          status: 200,
+          body: { id: rows[0].id, deleted_at: rows[0].deleted_at },
+        };
       });
       res.status(result.status).json(result.body);
     } catch (err) {

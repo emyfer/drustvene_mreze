@@ -16,7 +16,7 @@ async function getMemberRole(groupId, userId) {
 function requireRole(role, userRole) {
   const levels = { owner: 3, admin: 2, member: 1 };
   if (!userRole || levels[userRole] < levels[role]) {
-    const err = new Error("Nemate ovlasti za ovu akciju.");
+    const err = new Error("Nemaš ovlasti za ovu radnju.");
     err.status = 403;
     throw err;
   }
@@ -88,7 +88,7 @@ async function getGroup(req, res, next) {
       return res.status(404).json({ error: "Grupa nije pronađena." });
 
     const role = await getMemberRole(id, req.user.id);
-    if (!role) return res.status(403).json({ error: "Niste član ove grupe." });
+    if (!role) return res.status(403).json({ error: "Nisi član ove grupe." });
 
     res.json({ ...rows[0], my_role: role });
   } catch (err) {
@@ -150,7 +150,7 @@ async function listMembers(req, res, next) {
   try {
     const { id } = req.params;
     const role = await getMemberRole(id, req.user.id);
-    if (!role) return res.status(403).json({ error: "Niste član ove grupe." });
+    if (!role) return res.status(403).json({ error: "Nisi član ove grupe." });
 
     const { rows } = await pool.query(
       `SELECT u.id, u.display_name, u.bio, gm.role, gm.joined_at
@@ -174,12 +174,16 @@ async function updateMemberRole(req, res, next) {
 
     // Uloge dodjeljuje samo vlasnik. Svoju ulogu ne mijenja (grupa bi ostala bez vlasnika).
     const myRole = await getMemberRole(id, req.user.id);
-    if (!myRole) return res.status(403).json({ error: "Niste član ove grupe." });
+    if (!myRole) return res.status(403).json({ error: "Nisi član ove grupe." });
     if (myRole !== "owner") {
-      return res.status(403).json({ error: "Samo vlasnik može postavljati administratore." });
+      return res
+        .status(403)
+        .json({ error: "Samo vlasnik može postavljati admine." });
     }
     if (req.user.id === userId) {
-      return res.status(400).json({ error: "Vlasnik ne može mijenjati vlastitu ulogu." });
+      return res
+        .status(400)
+        .json({ error: "Vlasnik ne može mijenjati vlastitu ulogu." });
     }
 
     const { rowCount } = await pool.query(
@@ -190,7 +194,13 @@ async function updateMemberRole(req, res, next) {
     if (rowCount === 0)
       return res.status(404).json({ error: "Korisnik nije član grupe." });
 
-    res.json({ message: newRole === "admin" ? "Korisnik je sada administrator." : "Korisnik više nije administrator.", role: newRole });
+    res.json({
+      message:
+        newRole === "admin"
+          ? "Korisnik je sada admin."
+          : "Korisnik više nije admin.",
+      role: newRole,
+    });
   } catch (err) {
     next(err);
   }
@@ -229,7 +239,7 @@ async function removeMember(req, res, next) {
 
     if (!myRole) {
       await client.query("ROLLBACK");
-      return res.status(403).json({ error: "Niste član ove grupe." });
+      return res.status(403).json({ error: "Nisi član ove grupe." });
     }
     if (!isSelf && myRole !== "owner") {
       await client.query("ROLLBACK");
@@ -247,7 +257,9 @@ async function removeMember(req, res, next) {
       [id, userId],
     );
 
-    let result = { message: isSelf ? "Napustili ste grupu." : "Korisnik uklonjen iz grupe." };
+    let result = {
+      message: isSelf ? "Više nisi član grupe." : "Korisnik uklonjen iz grupe.",
+    };
 
     if (targetRole === "owner") {
       const next = await client.query(
@@ -319,11 +331,9 @@ async function sendInvitation(req, res, next) {
       [username.replace(/^@/, "")],
     );
     if (!userRows[0]) {
-      return res
-        .status(404)
-        .json({
-          error: `Korisnik "@${username.replace(/^@/, "")}" nije pronađen.`,
-        });
+      return res.status(404).json({
+        error: `Korisnik "@${username.replace(/^@/, "")}" nije pronađen.`,
+      });
     }
     const user_id = userRows[0].id;
 
@@ -383,7 +393,7 @@ async function respondToInvitation(req, res, next) {
     }
     if (inv.invited_user_id !== req.user.id) {
       await client.query("ROLLBACK");
-      return res.status(403).json({ error: "Nije vaša pozivnica." });
+      return res.status(403).json({ error: "Nije tvoja pozivnica." });
     }
     if (inv.status !== "pending") {
       await client.query("ROLLBACK");
@@ -535,7 +545,8 @@ async function revokeInviteLink(req, res, next) {
   }
 }
 
-const LINK_INVALID = "Link za pozivanje nije valjan. Možda je istekao ili je poništen. Zatraži novi od administratora grupe.";
+const LINK_INVALID =
+  "Link za pozivanje nije valjan. Možda je istekao ili je poništen. Zatraži novi od admina grupe.";
 
 // Grupa za valjani token (link aktivan, grupa nije obrisana) ili null
 async function groupForToken(db, token) {
@@ -606,14 +617,19 @@ async function joinByLink(req, res, next) {
           [req.user.id, group.id],
         );
       } catch (notifErr) {
-        console.error("Obavijest o pridruživanju nije stvorena:", notifErr.message);
+        console.error(
+          "Obavijest o pridruživanju nije stvorena:",
+          notifErr.message,
+        );
       }
     }
 
     res.status(joined ? 201 : 200).json({
       group_id: group.id,
       already_member: !joined,
-      message: joined ? `Pridružio/la si se grupi „${group.name}”.` : "Već si član ove grupe.",
+      message: joined
+        ? `Pridružio/la si se grupi „${group.name}”.`
+        : "Već si član ove grupe.",
     });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});

@@ -5,14 +5,14 @@
 //   - najčešći dan u tjednu i vrijeme početka (zadano: petak 19:00),
 //   - najčešća lokacija (zadano: bez lokacije).
 // Prijedlog je uvijek unutar sljedećih 7 dana (od sutra nadalje).
-const pool = require('../db/pool');
+const pool = require("../db/pool");
 
-const JOB_NAME = 'auto_group_events';
-const TZ = 'Europe/Zagreb';
+const JOB_NAME = "auto_group_events";
+const TZ = "Europe/Zagreb";
 const CHECK_MS = 30 * 60 * 1000; // provjera svakih 30 min; posao se izvrši najviše jednom dnevno
-const RUN_FROM_HOUR = 9;          // ne prije 9 h po zagrebačkom vremenu (obavijesti ne u ponoć)
-const DEFAULT_DOW = 5;            // ISO: 1 = ponedjeljak ... 7 = nedjelja
-const DEFAULT_TIME = '19:00';
+const RUN_FROM_HOUR = 9; // ne prije 9 h po zagrebačkom vremenu (obavijesti ne u ponoć)
+const DEFAULT_DOW = 5; // ISO: 1 = ponedjeljak ... 7 = nedjelja
+const DEFAULT_TIME = "19:00";
 
 // Nema li grupa druženja u sljedećih 7 dana ($1 = id grupe)
 const NO_UPCOMING = `
@@ -31,7 +31,7 @@ async function claimToday() {
      ON CONFLICT (name) DO UPDATE SET last_run_on = EXCLUDED.last_run_on
        WHERE scheduled_jobs.last_run_on < EXCLUDED.last_run_on
      RETURNING name`,
-    [JOB_NAME, TZ]
+    [JOB_NAME, TZ],
   );
   return rows.length > 0;
 }
@@ -65,7 +65,7 @@ async function findCandidates() {
        LIMIT 1
      ) loc ON true
      WHERE g.deleted_at IS NULL AND mc.n >= 2 AND ${NO_UPCOMING}`,
-    [TZ, DEFAULT_DOW, DEFAULT_TIME]
+    [TZ, DEFAULT_DOW, DEFAULT_TIME],
   );
   return rows;
 }
@@ -73,7 +73,7 @@ async function findCandidates() {
 async function createForGroup(g) {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    await client.query("BEGIN");
     // Termin: prvi dan od sutra (1..7 dana) koji je željeni dan u tjednu, u željeno vrijeme
     const { rows } = await client.query(
       `INSERT INTO events
@@ -87,16 +87,22 @@ async function createForGroup(g) {
        RETURNING *`,
       [
         g.id,
-        `Druženje grupe ${g.name}`,
-        'Automatski prijedlog prema dosadašnjim druženjima grupe. Glasaj dolaziš li. '
-          + 'Svaki član može promijeniti termin ili mjesto (tada se glasovi brišu).',
-        g.dow, g.start_time, TZ,
-        g.location_name, g.address,
+        `Događaj grupe ${g.name}`,
+        "Automatski prijedlog prema dosadašnjim događajima grupe. Glasaj dolaziš li. " +
+          "Svaki član može promijeniti termin ili mjesto (tada se glasovi brišu).",
+        g.dow,
+        g.start_time,
+        TZ,
+        g.location_name,
+        g.address,
         Math.max(2, Math.ceil(g.members / 2)),
-      ]
+      ],
     );
     const event = rows[0];
-    if (!event) { await client.query('ROLLBACK'); return null; } // u međuvremenu je netko dodao druženje
+    if (!event) {
+      await client.query("ROLLBACK");
+      return null;
+    } // u međuvremenu je netko dodao druženje
 
     await client.query(
       `INSERT INTO notifications (user_id, type, event_id, group_id, payload, dedupe_key)
@@ -107,12 +113,12 @@ async function createForGroup(g) {
        FROM group_members m
        WHERE m.group_id = $2::uuid
        ON CONFLICT DO NOTHING`,
-      [event.id, g.id, event.title, event.starts_at, g.name]
+      [event.id, g.id, event.title, event.starts_at, g.name],
     );
-    await client.query('COMMIT');
+    await client.query("COMMIT");
     return event;
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    await client.query("ROLLBACK").catch(() => {});
     throw err;
   } finally {
     client.release();
@@ -126,15 +132,22 @@ async function runAutoEvents() {
     try {
       if (await createForGroup(g)) created++;
     } catch (err) {
-      console.error(`Automatski prijedlog za grupu ${g.id} nije stvoren:`, err.message);
+      console.error(
+        `Automatski prijedlog za grupu ${g.id} nije stvoren:`,
+        err.message,
+      );
     }
   }
-  if (created) console.log(`Automatski prijedlozi druženja: stvoreno ${created}.`);
+  if (created)
+    console.log(`Automatski prijedlozi događaja: stvoreno ${created}.`);
   return created;
 }
 
 async function tick() {
-  const { rows } = await pool.query('SELECT extract(hour FROM now() AT TIME ZONE $1)::int AS h', [TZ]);
+  const { rows } = await pool.query(
+    "SELECT extract(hour FROM now() AT TIME ZONE $1)::int AS h",
+    [TZ],
+  );
   if (rows[0].h < RUN_FROM_HOUR) return;
   if (!(await claimToday())) return;
   await runAutoEvents();
@@ -148,7 +161,7 @@ function startAutoEventsWorker() {
     try {
       await tick();
     } catch (err) {
-      console.error('Automatski prijedlozi:', err.message);
+      console.error("Automatski prijedlozi:", err.message);
     } finally {
       running = false;
     }

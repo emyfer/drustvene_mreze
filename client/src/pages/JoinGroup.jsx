@@ -33,7 +33,9 @@ export default function JoinGroup() {
     setBusy(true);
     setError("");
     try {
-      const res = await api.post(`/api/groups/join/${encodeURIComponent(token)}`);
+      const res = await api.post(
+        `/api/groups/join/${encodeURIComponent(token)}`,
+      );
       openGroup(res.group_id);
     } catch (err) {
       if (err.status === 404) setInvalid(err.message);
@@ -65,7 +67,9 @@ export default function JoinGroup() {
           </p>
           <h1 className="text-xl font-bold text-gray-900">{group.name}</h1>
           {group.description && (
-            <p className="text-sm text-gray-600 mt-2 whitespace-pre-line">{group.description}</p>
+            <p className="text-sm text-gray-600 mt-2 whitespace-pre-line">
+              {group.description}
+            </p>
           )}
           <p className="text-xs text-gray-400 mt-2">
             {group.member_count} {group.member_count === 1 ? "član" : "članova"}

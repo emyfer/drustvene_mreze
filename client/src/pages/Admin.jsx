@@ -11,7 +11,7 @@ const TABS = [
   ["metrics", "Metrike"],
   ["users", "Korisnici"],
   ["groups", "Grupe"],
-  ["events", "Druženja"],
+  ["events", "Događaji"],
   ["audit", "Zapis radnji"],
 ];
 
@@ -46,7 +46,7 @@ function pct(x) {
 }
 
 const STATUS_LABEL = {
-  proposed: "Predloženo",
+  proposed: "Prijedlog",
   confirmed: "Potvrđeno",
   cancelled: "Otkazano",
   finished: "Završeno",
@@ -57,10 +57,10 @@ const ACTION_LABEL = {
   user_unblock: "Odblokiran korisnik",
   group_delete: "Obrisana grupa",
   group_restore: "Vraćena grupa",
-  event_delete: "Obrisano druženje",
-  event_restore: "Vraćeno druženje",
-  admin_grant: "Dodan administrator",
-  admin_revoke: "Uklonjen administrator",
+  event_delete: "Obrisan događaj",
+  event_restore: "Vraćen događaj",
+  admin_grant: "Dodan admin",
+  admin_revoke: "Uklonjen admin",
 };
 
 export default function Admin() {
@@ -330,9 +330,9 @@ function MetricsTab() {
           hint={`${share(t.active_users_30d, t.users)} korisnika bilo je ovdje barem jednom od ${fmtDay(daysAgo(todayDay, 29))}`}
         />
         <Stat label="Grupe" value={t.groups} />
-        <Stat label="Druženja" value={t.events} />
-        <Stat label="Potvrđena" value={data.events_by_status.confirmed ?? 0} />
-        <Stat label="Otkazana" value={data.events_by_status.cancelled ?? 0} />
+        <Stat label="Događaji" value={t.events} />
+        <Stat label="Potvrđeni" value={data.events_by_status.confirmed ?? 0} />
+        <Stat label="Otkazani" value={data.events_by_status.cancelled ?? 0} />
       </div>
 
       <Card title="Dnevno aktivni korisnici">
@@ -359,7 +359,7 @@ function MetricsTab() {
         </p>
       </Card>
 
-      <Card title="Potvrđena druženja koja su poslije otkazana">
+      <Card title="Potvrđeni događaji koji su poslije otkazani">
         <div className="grid grid-cols-2 gap-3 mb-4">
           <Stat
             label="Udio svih korisnika"
@@ -367,13 +367,13 @@ function MetricsTab() {
             hint={`${c.users_with_cancelled_event} od ${c.total_users}`}
           />
           <Stat
-            label="Udio korisnika s potvrđenim druženjem"
+            label="Udio korisnika s potvrđenim događajem"
             value={pct(c.share_of_users_with_confirmed_event)}
             hint={`${c.users_with_cancelled_event} od ${c.users_with_confirmed_event}`}
           />
         </div>
         <p className="text-sm text-gray-600 mb-2">
-          Otkazanih potvrđenih druženja: <b>{c.cancelled_events}</b>
+          Otkazanih potvrđenih događaja: <b>{c.cancelled_events}</b>
         </p>
         {data.cancelled_confirmed_users.length > 0 ? (
           <table className="w-full">
@@ -400,11 +400,11 @@ function MetricsTab() {
           </table>
         ) : (
           <p className="text-sm text-gray-400">
-            Nijednom korisniku još nije otkazano potvrđeno druženje.
+            Nijednom korisniku još nije otkazan potvrđeni događaj.
           </p>
         )}
         <p className="text-xs text-gray-400 mt-2">
-          Bilježi se od 21.12.2026. Ranija otkazivanja i obrisana druženja se ne
+          Bilježi se od 21.12.2026. Ranija otkazivanja i obrisani događaji se ne
           broje.
         </p>
       </Card>
@@ -474,9 +474,7 @@ function UsersTab() {
                   <p className="font-medium">
                     {u.display_name}
                     {u.is_app_admin && (
-                      <span className="ml-2 text-xs text-blue-600">
-                        Administrator
-                      </span>
+                      <span className="ml-2 text-xs text-blue-600">Admin</span>
                     )}
                     {u.disabled_at && (
                       <span className="ml-2 text-xs text-red-600">
@@ -521,7 +519,7 @@ function UsersTab() {
                       className={`text-xs disabled:opacity-50 ${
                         u.disabled_at
                           ? "text-blue-600 hover:text-blue-800"
-                          : "text-red-500 hover:text-red-700"
+                          : "text-red-600 hover:text-red-800"
                       }`}
                     >
                       {u.disabled_at ? "Odblokiraj" : "Blokiraj"}
@@ -558,8 +556,8 @@ function DeleteRestoreButton({ item, kind, name, action, reload, setError }) {
             ? null
             : {
                 title:
-                  kind === "groups" ? "Obrisati grupu?" : "Obrisati druženje?",
-                message: `„${name}” više neće biti vidljivo korisnicima. Brisanje se može poništiti na ovoj stranici.`,
+                  kind === "groups" ? "Obrisati grupu?" : "Obrisati događaj?",
+                message: `Korisnici više neće vidjeti „${name}”. Brisanje se može poništiti na ovoj stranici.`,
                 confirmText: "Obriši",
                 danger: true,
               },
@@ -571,7 +569,7 @@ function DeleteRestoreButton({ item, kind, name, action, reload, setError }) {
       className={`text-xs disabled:opacity-50 ${
         deleted
           ? "text-blue-600 hover:text-blue-800"
-          : "text-red-500 hover:text-red-700"
+          : "text-red-600 hover:text-red-800"
       }`}
     >
       {deleted ? "Vrati" : "Obriši"}
@@ -594,7 +592,7 @@ function GroupsTab() {
               <th className={TH}>Grupa</th>
               <th className={TH}>Stvorena</th>
               <th className={`${TH} text-right`}>Članovi</th>
-              <th className={`${TH} text-right`}>Druženja</th>
+              <th className={`${TH} text-right`}>Događaji</th>
               <th className={TH} />
             </tr>
           </thead>
@@ -643,14 +641,14 @@ function EventsTab() {
   return (
     <ListShell
       path="/api/admin/events"
-      placeholder="Pretraži po nazivu druženja ili grupe"
+      placeholder="Pretraži po nazivu događaja ili grupe"
       statuses={DELETED_FILTER}
     >
       {(items, reload, setError) => (
         <table className="w-full">
           <thead>
             <tr className="border-b border-gray-200">
-              <th className={TH}>Druženje</th>
+              <th className={TH}>Događaj</th>
               <th className={TH}>Početak</th>
               <th className={TH}>Status</th>
               <th className={`${TH} text-right`}>Dolazi</th>
@@ -665,12 +663,12 @@ function EventsTab() {
                     {e.title}
                     {e.is_auto && (
                       <span className="ml-2 text-xs text-gray-400">
-                        automatsko
+                        automatski
                       </span>
                     )}
                     {e.deleted_at && (
                       <span className="ml-2 text-xs text-red-600">
-                        Obrisano {fmtDate(e.deleted_at)}
+                        Obrisan {fmtDate(e.deleted_at)}
                       </span>
                     )}
                   </p>
@@ -715,7 +713,7 @@ function AuditTab() {
           <thead>
             <tr className="border-b border-gray-200">
               <th className={TH}>Vrijeme</th>
-              <th className={TH}>Administrator</th>
+              <th className={TH}>Admin</th>
               <th className={TH}>Radnja</th>
               <th className={TH}>Cilj</th>
             </tr>

@@ -121,7 +121,7 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
     if (
       role === "member" &&
       !(await confirmDialog({
-        title: "Ukloniti administratora?",
+        title: "Ukloniti admina?",
         message: `${m.display_name} više neće moći pozivati članove ni upravljati linkom za pozivanje.`,
         confirmText: "Ukloni admina",
       }))
@@ -132,11 +132,13 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
     setRoleBusy(m.id);
     try {
       await api.patch(`/api/groups/${group.id}/members/${m.id}`, { role });
-      setMembers((list) => list.map((x) => (x.id === m.id ? { ...x, role } : x)));
+      setMembers((list) =>
+        list.map((x) => (x.id === m.id ? { ...x, role } : x)),
+      );
       setMsg(
         role === "admin"
-          ? `${m.display_name} je sada administrator.`
-          : `${m.display_name} više nije administrator.`,
+          ? `${m.display_name} je sada admin.`
+          : `${m.display_name} više nije admin.`,
       );
     } catch (err) {
       handleError(err);
@@ -217,15 +219,19 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
                     {group.my_role === "owner" && m.id !== user.id && (
                       <span className="flex items-center gap-3 shrink-0">
                         <button
-                          onClick={() => setRole(m, m.role === "admin" ? "member" : "admin")}
+                          onClick={() =>
+                            setRole(m, m.role === "admin" ? "member" : "admin")
+                          }
                           disabled={roleBusy === m.id}
                           className="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50"
                         >
-                          {m.role === "admin" ? "Ukloni admina" : "Postavi za admina"}
+                          {m.role === "admin"
+                            ? "Ukloni admina"
+                            : "Postavi za admina"}
                         </button>
                         <button
                           onClick={() => removeMember(m)}
-                          className="text-xs text-red-500 hover:text-red-700"
+                          className="text-xs text-red-600 hover:text-red-800"
                         >
                           Ukloni
                         </button>
@@ -251,7 +257,7 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
                   <input
                     value={invUsername}
                     onChange={(e) => setInvUsername(e.target.value)}
-                    placeholder="username"
+                    placeholder="korisničko ime"
                     className="w-full text-sm border border-gray-300 rounded-lg pl-7 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -265,7 +271,9 @@ function GroupDetail({ group, onClose, onLeave, onStale }) {
             </div>
           )}
 
-          {canManage && <InviteLinkSection groupId={group.id} onError={handleError} />}
+          {canManage && (
+            <InviteLinkSection groupId={group.id} onError={handleError} />
+          )}
         </div>
 
         {/* Podnožje */}
@@ -323,7 +331,8 @@ function InviteLinkSection({ groupId, onError }) {
     if (link) {
       const ok = await confirmDialog({
         title: "Novi link za pozivanje?",
-        message: "Trenutni link prestat će vrijediti. Tko ga još nije iskoristio, trebat će novi.",
+        message:
+          "Trenutni link prestat će vrijediti. Tko ga još nije iskoristio, trebat će novi.",
         confirmText: "Stvori novi",
       });
       if (!ok) return;
@@ -342,7 +351,8 @@ function InviteLinkSection({ groupId, onError }) {
   async function revoke() {
     const ok = await confirmDialog({
       title: "Poništiti link?",
-      message: "Link više neće raditi. Članovi koji su se već pridružili ostaju u grupi.",
+      message:
+        "Link više neće raditi. Članovi koji su se već pridružili ostaju u grupi.",
       confirmText: "Poništi",
       danger: true,
     });
@@ -504,7 +514,7 @@ function CreateGroupModal({ onClose, onCreate }) {
               disabled={busy}
               className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg py-2 text-sm font-medium"
             >
-              {busy ? "Kreiranje…" : "Kreiraj"}
+              {busy ? "Stvaranje…" : "Stvori"}
             </button>
           </div>
         </form>
@@ -564,7 +574,7 @@ function InvitationsInbox({ onAccepted }) {
               </button>
               <button
                 onClick={() => respond(inv.id, "declined")}
-                className="text-red-500 hover:text-red-700"
+                className="text-red-600 hover:text-red-800"
               >
                 Odbij
               </button>
@@ -657,7 +667,11 @@ export default function Groups() {
           </button>
         </div>
       )}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">
+          {error}
+        </p>
+      )}
       {!loading && !error && groups.length === 0 && (
         <p className="text-sm text-gray-400">
           Nisi član nijedne grupe. Stvori novu i pozovi prijatelje!

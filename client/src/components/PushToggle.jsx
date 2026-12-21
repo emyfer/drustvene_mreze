@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { getPushState, enablePush, disablePush, dismissPushPrompt } from "../push";
+import {
+  getPushState,
+  enablePush,
+  disablePush,
+  dismissPushPrompt,
+} from "../push";
 
 const HINTS = {
   unsupported:

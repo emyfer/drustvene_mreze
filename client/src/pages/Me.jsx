@@ -110,13 +110,15 @@ export default function Me() {
             {!user?.bio && (
               <p className="text-sm text-gray-400 italic">Nema biografije.</p>
             )}
-            <p className="text-xs text-gray-400 mt-3">Zona: {user?.timezone}</p>
+            <p className="text-xs text-gray-400 mt-3">
+              Vremenska zona: {user?.timezone}
+            </p>
           </div>
         ) : (
           <form onSubmit={saveProfile} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Ime
+                Ime i prezime
               </label>
               <input
                 name="display_name"
@@ -128,7 +130,7 @@ export default function Me() {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Username
+                Korisničko ime
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm select-none">

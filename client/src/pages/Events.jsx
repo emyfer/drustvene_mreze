@@ -91,7 +91,7 @@ function EventCard({ event, onClick }) {
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-400">
         {event.group_name && (
-          <span className="font-medium text-indigo-500">
+          <span className="font-medium text-blue-600">
             👥 {event.group_name}
           </span>
         )}
@@ -117,7 +117,7 @@ function EventCard({ event, onClick }) {
           <span className="text-yellow-600 font-medium">
             ? {event.maybe_count ?? 0}
           </span>
-          <span className="text-red-500 font-medium">
+          <span className="text-red-600 font-medium">
             ✗ {event.no_count ?? 0}
           </span>
         </div>
@@ -274,7 +274,11 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
           <div className="flex items-center justify-between p-5 border-b border-gray-100">
             <div className="min-w-0 pr-4">
               <h2 className="font-bold text-lg text-gray-900 leading-tight break-words">
-                {loading ? "Učitavanje…" : gone ? "Druženje nije dostupno" : event?.title}
+                {loading
+                  ? "Učitavanje…"
+                  : gone
+                    ? "Događaj nije dostupan"
+                    : event?.title}
               </h2>
               {event?.is_auto ? (
                 <p className="text-xs text-gray-400 mt-0.5">
@@ -308,7 +312,7 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
                   </button>
                   <button
                     onClick={handleDelete}
-                    className="text-sm text-red-500 hover:text-red-700 font-medium"
+                    className="text-sm text-red-600 hover:text-red-800 font-medium"
                   >
                     Obriši
                   </button>
@@ -329,8 +333,8 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
 
             {gone && (
               <NotFoundState
-                title="Druženje nije dostupno"
-                message="Možda je obrisano, ili više nisi član grupe kojoj pripada. Provjeri link ili se vrati na popis."
+                title="Događaj nije dostupan"
+                message="Možda je obrisan ili više nisi član grupe kojoj pripada. Provjeri link ili se vrati na popis."
                 actionLabel="Natrag na događaje"
                 onAction={onClose}
               />
@@ -390,7 +394,7 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
                     <span className="text-yellow-600 font-medium">
                       ? {event.maybe_count ?? 0}
                     </span>
-                    <span className="text-red-500 font-medium">
+                    <span className="text-red-600 font-medium">
                       ✗ {event.no_count ?? 0}
                     </span>
                   </div>
@@ -655,8 +659,8 @@ function EditEventModal({ event, onClose, onSave }) {
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <p className="mt-1 text-xs text-gray-400">
-                Prijedlog se potvrđuje kad toliko ljudi glasa „da”. Vrijednost
-                se ne može obrisati, samo promijeniti.
+                Prijedlog se potvrđuje kad toliko ljudi odabere „Dolazim”.
+                Vrijednost se ne može obrisati, samo promijeniti.
               </p>
             </div>
             <div>
@@ -849,8 +853,8 @@ function CreateEventModal({ onClose, onCreate }) {
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             <p className="mt-1 text-xs text-gray-400">
-              Događaj postaje potvrđen kad toliko ljudi glasa „da”. Ako ostane
-              prazno, potvrđen je odmah.
+              Događaj postaje potvrđen kad toliko ljudi odabere „Dolazim”. Ako
+              ostane prazno, potvrđen je odmah.
             </p>
           </div>
           <div>
@@ -905,7 +909,7 @@ function CreateEventModal({ onClose, onCreate }) {
               disabled={busy}
               className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg py-2 text-sm font-medium transition-colors"
             >
-              {busy ? "Kreiranje…" : "Kreiraj"}
+              {busy ? "Stvaranje…" : "Stvori"}
             </button>
           </div>
         </form>
@@ -1111,7 +1115,11 @@ export default function Events() {
 
       {/* Lista */}
       {loading && <p className="text-sm text-gray-400">Učitavanje…</p>}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">
+          {error}
+        </p>
+      )}
       {!loading && !error && visibleEvents.length === 0 && (
         <p className="text-sm text-gray-400">
           Nema događaja. Pozovi prijatelje na druženje!

@@ -46,7 +46,11 @@ function trackActivity(userId) {
       .catch((err) => {
         seen.delete(userId); // pokušaj ponovno pri sljedećem zahtjevu
         console.error(
-          JSON.stringify({ level: "warn", msg: "metrics: upis aktivnosti nije uspio", code: err.code }),
+          JSON.stringify({
+            level: "warn",
+            msg: "metrics: upis aktivnosti nije uspio",
+            code: err.code,
+          }),
         );
       });
   } catch {
@@ -103,7 +107,10 @@ async function cancelledConfirmedSummary() {
 
 // Za svakog korisnika broj različitih potvrđenih druženja koja su mu poslije otkazana.
 // onlyNonZero=true vraća samo korisnike s barem jednim (za admin sučelje, s imenima).
-async function cancelledConfirmedPerUser({ onlyNonZero = false, withNames = false } = {}) {
+async function cancelledConfirmedPerUser({
+  onlyNonZero = false,
+  withNames = false,
+} = {}) {
   const { rows } = await pool.query(
     `SELECT u.id AS user_id,
             ${withNames ? "u.display_name, u.username," : ""}

@@ -35,12 +35,16 @@ export default function AppRouter() {
               <Route path="/events" element={<Events />} />
               <Route path="/events/:eventId" element={<Events />} />
               <Route path="/groups" element={<Groups />} />
-            <Route path="/join/:token" element={<JoinGroup />} />
+              <Route path="/join/:token" element={<JoinGroup />} />
               <Route path="/me" element={<Me />} />
               <Route
                 path="/admin"
                 element={
-                  <Suspense fallback={<p className="text-sm text-gray-400">Učitavanje…</p>}>
+                  <Suspense
+                    fallback={
+                      <p className="text-sm text-gray-400">Učitavanje…</p>
+                    }
+                  >
                     <Admin />
                   </Suspense>
                 }

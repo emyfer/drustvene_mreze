@@ -1,11 +1,18 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 // Zamjena za window.confirm: const confirm = useConfirm(); if (!(await confirm({...}))) return;
 const ConfirmContext = createContext(null);
 
 export function useConfirm() {
   const ctx = useContext(ConfirmContext);
-  if (!ctx) throw new Error('useConfirm mora biti unutar <ConfirmProvider>');
+  if (!ctx) throw new Error("useConfirm mora biti unutar <ConfirmProvider>");
   return ctx;
 }
 
@@ -18,13 +25,15 @@ export function ConfirmProvider({ children }) {
   const confirm = useCallback((options = {}) => {
     lastFocused.current = document.activeElement;
     setDialog({
-      title: 'Jeste li sigurni?',
-      confirmText: 'Potvrdi',
-      cancelText: 'Odustani',
+      title: "Jeste li sigurni?",
+      confirmText: "Potvrdi",
+      cancelText: "Odustani",
       danger: false,
       ...options,
     });
-    return new Promise(resolve => { resolver.current = resolve; });
+    return new Promise((resolve) => {
+      resolver.current = resolve;
+    });
   }, []);
 
   const close = useCallback((result) => {
@@ -37,9 +46,11 @@ export function ConfirmProvider({ children }) {
   useEffect(() => {
     if (!dialog) return;
     cancelBtn.current?.focus(); // sigurniji zadani izbor
-    const onKey = e => { if (e.key === 'Escape') close(false); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    const onKey = (e) => {
+      if (e.key === "Escape") close(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [dialog, close]);
 
   return (
@@ -48,7 +59,7 @@ export function ConfirmProvider({ children }) {
       {dialog && (
         <div
           className="fixed inset-0 z-[100] bg-black/40 flex items-end sm:items-center justify-center sm:p-4"
-          onClick={e => e.target === e.currentTarget && close(false)}
+          onClick={(e) => e.target === e.currentTarget && close(false)}
         >
           <div
             role="alertdialog"
@@ -61,15 +72,24 @@ export function ConfirmProvider({ children }) {
               <span
                 aria-hidden="true"
                 className={`shrink-0 flex h-10 w-10 items-center justify-center rounded-full text-lg ${
-                  dialog.danger ? 'bg-red-100 text-red-600' : 'bg-blue-100 text-blue-600'
+                  dialog.danger
+                    ? "bg-red-100 text-red-600"
+                    : "bg-blue-100 text-blue-600"
                 }`}
               >
-                {dialog.danger ? '⚠' : '?'}
+                {dialog.danger ? "⚠" : "?"}
               </span>
               <div className="min-w-0">
-                <h2 id="confirm-title" className="font-bold text-gray-900">{dialog.title}</h2>
+                <h2 id="confirm-title" className="font-bold text-gray-900">
+                  {dialog.title}
+                </h2>
                 {dialog.message && (
-                  <p id="confirm-message" className="mt-1 text-sm text-gray-600 break-words">{dialog.message}</p>
+                  <p
+                    id="confirm-message"
+                    className="mt-1 text-sm text-gray-600 break-words"
+                  >
+                    {dialog.message}
+                  </p>
                 )}
               </div>
             </div>
@@ -88,8 +108,8 @@ export function ConfirmProvider({ children }) {
                 onClick={() => close(true)}
                 className={`px-4 py-2.5 sm:py-2 text-sm font-medium rounded-lg text-white transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
                   dialog.danger
-                    ? 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
-                    : 'bg-blue-600 hover:bg-blue-700 focus:ring-blue-500'
+                    ? "bg-red-600 hover:bg-red-700 focus:ring-red-500"
+                    : "bg-blue-600 hover:bg-blue-700 focus:ring-blue-500"
                 }`}
               >
                 {dialog.confirmText}

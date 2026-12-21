@@ -30,12 +30,12 @@ function formatWhen(iso) {
 }
 
 function buildMessage(n) {
-  const title = n.payload?.title || "Druženje";
+  const title = n.payload?.title || "Događaj";
   const when = formatWhen(n.payload?.starts_at);
   switch (n.type) {
     case "event_confirmed":
       return {
-        title: "Druženje potvrđeno",
+        title: "Događaj potvrđen",
         body: `${title}${when ? ` (${when})` : ""}`,
       };
     case "event_reminder":
@@ -44,7 +44,7 @@ function buildMessage(n) {
         body: `${title}${when ? ` počinje ${when}` : ""}`,
       };
     case "event_cancelled":
-      return { title: "Druženje otkazano", body: title };
+      return { title: "Događaj otkazan", body: title };
     case "event_comment":
       return { title: "Novi komentar", body: title };
     case "event_new_public": {
@@ -58,7 +58,7 @@ function buildMessage(n) {
       const group = n.payload?.group_name || "grupi";
       if (n.payload?.auto) {
         return {
-          title: `Prijedlog druženja u grupi ${group}`,
+          title: `Prijedlog događaja u grupi ${group}`,
           body: `${title}${when ? ` (${when})` : ""}. Glasaj dolaziš li.`,
         };
       }

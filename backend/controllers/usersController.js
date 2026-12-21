@@ -60,7 +60,9 @@ async function login(req, res, next) {
     }
     // Poruka o blokadi tek nakon točne lozinke, da se ne otkriva stanje tuđeg računa
     if (user.disabled_at) {
-      return res.status(403).json({ error: "Račun je blokiran.", code: "account_disabled" });
+      return res
+        .status(403)
+        .json({ error: "Račun je blokiran.", code: "account_disabled" });
     }
 
     const token = signToken(user.id, user.email);

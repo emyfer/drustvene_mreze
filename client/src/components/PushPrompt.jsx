@@ -52,7 +52,7 @@ export default function PushPrompt() {
         Uključi obavijesti
       </p>
       <p className="text-sm text-gray-600 mt-0.5">
-        Javit ćemo ti kad se druženje potvrdi ili otkaže, kad dobiješ pozivnicu
+        Javit ćemo ti kad se događaj potvrdi ili otkaže, kad dobiješ pozivnicu
         u grupu i kad netko promijeni plan. Obavijesti možeš kasnije isključiti
         na stranici Moj profil.
       </p>

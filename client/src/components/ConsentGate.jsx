@@ -30,7 +30,7 @@ export function ConsentText() {
             identifikator)
           </li>
           <li>članstvo u grupama i pozivnice</li>
-          <li>druženja koja stvaraš, tvoji glasovi i komentari</li>
+          <li>događaji koje stvaraš, tvoji glasovi i komentari</li>
           <li>
             obavijesti koje ti šalje aplikacija i, ako ih uključiš, podaci za
             push obavijesti
@@ -76,7 +76,7 @@ export default function ConsentGate() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="consent-title"

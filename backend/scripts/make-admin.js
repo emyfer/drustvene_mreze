@@ -23,9 +23,15 @@ const pool = require("../db/pool");
     await pool.query(
       `INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, details)
        VALUES (NULL, $1, 'user', $2, $3)`,
-      [remove ? "admin_revoke" : "admin_grant", rows[0].id, { email, via: "script" }],
+      [
+        remove ? "admin_revoke" : "admin_grant",
+        rows[0].id,
+        { email, via: "script" },
+      ],
     );
-    console.log(`${rows[0].display_name} (${email}) ${remove ? "više nije" : "je sada"} administrator aplikacije.`);
+    console.log(
+      `${rows[0].display_name} (${email}) ${remove ? "više nije" : "je sada"} admin aplikacije.`,
+    );
   }
   await pool.end();
 })().catch((err) => {
