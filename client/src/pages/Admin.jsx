@@ -25,6 +25,17 @@ function fmtDate(iso, withTime = false) {
   return withTime ? `${date} ${p2(d.getHours())}:${p2(d.getMinutes())}` : date;
 }
 // "2026-12-21" -> "21.12.2026."
+// "YYYY-MM-DD" n dana ranije (računa se u UTC-u da ljetno vrijeme ne pomakne dan)
+function daysAgo(day, n) {
+  if (!day) return null;
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+// 4 od 10 -> "40 %"
+function share(part, whole) {
+  return whole ? `${Math.round((part / whole) * 100)} %` : "0 %";
+}
 function fmtDay(day) {
   if (!day) return "–";
   const [y, m, d] = day.split("-");
@@ -105,7 +116,9 @@ function ErrorBox({ error, onRetry }) {
 function Card({ title, children }) {
   return (
     <div className="bg-white border border-gray-200 rounded-2xl p-5 mb-5">
-      {title && <p className="text-sm font-semibold text-gray-800 mb-3">{title}</p>}
+      {title && (
+        <p className="text-sm font-semibold text-gray-800 mb-3">{title}</p>
+      )}
       {children}
     </div>
   );
@@ -115,7 +128,9 @@ function Stat({ label, value, hint }) {
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-4">
       <p className="text-xs text-gray-500">{label}</p>
-      <p className="text-2xl font-semibold text-gray-900 mt-1">{value ?? "–"}</p>
+      <p className="text-2xl font-semibold text-gray-900 mt-1">
+        {value ?? "–"}
+      </p>
       {hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
     </div>
   );
@@ -130,7 +145,10 @@ function useList(path, { q, status, offset }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const params = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
+    const params = new URLSearchParams({
+      limit: String(PAGE),
+      offset: String(offset),
+    });
     if (q.trim()) params.set("q", q.trim());
     if (status) params.set("status", status);
     try {
@@ -191,7 +209,9 @@ function ListShell({ path, statuses, placeholder, children }) {
 
       <ErrorBox error={list.error} onRetry={list.reload} />
 
-      {!list.data && list.loading && <p className="text-sm text-gray-400">Učitavanje…</p>}
+      {!list.data && list.loading && (
+        <p className="text-sm text-gray-400">Učitavanje…</p>
+      )}
       {list.data && list.data.items.length === 0 && (
         <p className="text-sm text-gray-400">Nema rezultata.</p>
       )}
@@ -228,7 +248,8 @@ function ListShell({ path, statuses, placeholder, children }) {
   );
 }
 
-const TH = "text-left text-xs font-semibold text-gray-500 uppercase px-4 py-2 whitespace-nowrap";
+const TH =
+  "text-left text-xs font-semibold text-gray-500 uppercase px-4 py-2 whitespace-nowrap";
 const TD = "px-4 py-2 text-sm text-gray-800 align-top";
 
 // Gumb koji pita za potvrdu, pozove API i osvježi popis
@@ -280,15 +301,34 @@ function MetricsTab() {
   const c = data.cancelled_confirmed;
   const dau = [...data.daily_active_users].reverse(); // od najstarijeg
   const today = data.daily_active_users[0]?.active_users ?? 0;
-  const avg = dau.length ? dau.reduce((s, d) => s + d.active_users, 0) / dau.length : 0;
+  const todayDay = data.daily_active_users[0]?.day; // "YYYY-MM-DD", zagrebački dan
+  const avg = dau.length
+    ? dau.reduce((s, d) => s + d.active_users, 0) / dau.length
+    : 0;
 
   return (
     <div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        <Stat label="Korisnici" value={t.users} hint={`${t.new_users_7d} novih u 7 dana`} />
-        <Stat label="Aktivni danas" value={today} hint={`prosjek ${avg.toFixed(1).replace(".", ",")}`} />
-        <Stat label="Aktivni 7 / 30 dana" value={`${t.active_users_7d} / ${t.active_users_30d}`} />
-        <Stat label="Blokirani" value={t.blocked_users} />
+        <Stat
+          label="Korisnici"
+          value={t.users}
+          hint={`${t.new_users_7d} novih u 7 dana${t.blocked_users ? `, ${t.blocked_users} blokiranih` : ""}`}
+        />
+        <Stat
+          label="Aktivni danas"
+          value={today}
+          hint={`prosjek po danu ${avg.toFixed(1).replace(".", ",")}`}
+        />
+        <Stat
+          label="Aktivni u zadnjih 7 dana"
+          value={t.active_users_7d}
+          hint={`${share(t.active_users_7d, t.users)} korisnika bilo je ovdje barem jednom od ${fmtDay(daysAgo(todayDay, 6))}`}
+        />
+        <Stat
+          label="Aktivni u zadnjih 30 dana"
+          value={t.active_users_30d}
+          hint={`${share(t.active_users_30d, t.users)} korisnika bilo je ovdje barem jednom od ${fmtDay(daysAgo(todayDay, 29))}`}
+        />
         <Stat label="Grupe" value={t.groups} />
         <Stat label="Druženja" value={t.events} />
         <Stat label="Potvrđena" value={data.events_by_status.confirmed ?? 0} />
@@ -302,7 +342,9 @@ function MetricsTab() {
               key={n}
               onClick={() => setDays(n)}
               className={`text-xs px-2 py-1 rounded-md ${
-                days === n ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                days === n
+                  ? "bg-blue-600 text-white"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
               }`}
             >
               {n} dana
@@ -311,8 +353,9 @@ function MetricsTab() {
         </div>
         <DauChart days={dau} />
         <p className="text-xs text-gray-400 mt-2">
-          Korisnik je aktivan ako je taj dan poslao barem jedan prijavljeni zahtjev
-          (i automatsko osvježavanje se broji). Dani po zagrebačkom vremenu.
+          Korisnik je aktivan ako je taj dan poslao barem jedan prijavljeni
+          zahtjev (i automatsko osvježavanje se broji). Dani po zagrebačkom
+          vremenu.
         </p>
       </Card>
 
@@ -342,9 +385,13 @@ function MetricsTab() {
             </thead>
             <tbody>
               {data.cancelled_confirmed_users.map((u) => (
-                <tr key={u.user_id} className="border-b border-gray-100 last:border-0">
+                <tr
+                  key={u.user_id}
+                  className="border-b border-gray-100 last:border-0"
+                >
                   <td className={TD}>
-                    {u.display_name} <span className="text-gray-400">@{u.username}</span>
+                    {u.display_name}{" "}
+                    <span className="text-gray-400">@{u.username}</span>
                   </td>
                   <td className={`${TD} text-right`}>{u.cancelled_events}</td>
                 </tr>
@@ -352,10 +399,13 @@ function MetricsTab() {
             </tbody>
           </table>
         ) : (
-          <p className="text-sm text-gray-400">Nijednom korisniku još nije otkazano potvrđeno druženje.</p>
+          <p className="text-sm text-gray-400">
+            Nijednom korisniku još nije otkazano potvrđeno druženje.
+          </p>
         )}
         <p className="text-xs text-gray-400 mt-2">
-          Bilježi se od migracije 004. Ranija otkazivanja i obrisana druženja se ne broje.
+          Bilježi se od 21.12.2026. Ranija otkazivanja i obrisana druženja se ne
+          broje.
         </p>
       </Card>
     </div>
@@ -424,7 +474,9 @@ function UsersTab() {
                   <p className="font-medium">
                     {u.display_name}
                     {u.is_app_admin && (
-                      <span className="ml-2 text-xs text-blue-600">Administrator</span>
+                      <span className="ml-2 text-xs text-blue-600">
+                        Administrator
+                      </span>
                     )}
                     {u.disabled_at && (
                       <span className="ml-2 text-xs text-red-600">
@@ -436,8 +488,12 @@ function UsersTab() {
                     @{u.username} · {u.email}
                   </p>
                 </td>
-                <td className={`${TD} whitespace-nowrap`}>{fmtDate(u.created_at)}</td>
-                <td className={`${TD} whitespace-nowrap`}>{fmtDay(u.last_active)}</td>
+                <td className={`${TD} whitespace-nowrap`}>
+                  {fmtDate(u.created_at)}
+                </td>
+                <td className={`${TD} whitespace-nowrap`}>
+                  {fmtDay(u.last_active)}
+                </td>
                 <td className={`${TD} text-right`}>{u.group_count}</td>
                 <td className={`${TD} text-right whitespace-nowrap`}>
                   {!u.is_app_admin && u.id !== me.id && (
@@ -463,7 +519,9 @@ function UsersTab() {
                         )
                       }
                       className={`text-xs disabled:opacity-50 ${
-                        u.disabled_at ? "text-blue-600 hover:text-blue-800" : "text-red-500 hover:text-red-700"
+                        u.disabled_at
+                          ? "text-blue-600 hover:text-blue-800"
+                          : "text-red-500 hover:text-red-700"
                       }`}
                     >
                       {u.disabled_at ? "Odblokiraj" : "Blokiraj"}
@@ -499,7 +557,8 @@ function DeleteRestoreButton({ item, kind, name, action, reload, setError }) {
           deleted
             ? null
             : {
-                title: kind === "groups" ? "Obrisati grupu?" : "Obrisati druženje?",
+                title:
+                  kind === "groups" ? "Obrisati grupu?" : "Obrisati druženje?",
                 message: `„${name}” više neće biti vidljivo korisnicima. Brisanje se može poništiti na ovoj stranici.`,
                 confirmText: "Obriši",
                 danger: true,
@@ -510,7 +569,9 @@ function DeleteRestoreButton({ item, kind, name, action, reload, setError }) {
         )
       }
       className={`text-xs disabled:opacity-50 ${
-        deleted ? "text-blue-600 hover:text-blue-800" : "text-red-500 hover:text-red-700"
+        deleted
+          ? "text-blue-600 hover:text-blue-800"
+          : "text-red-500 hover:text-red-700"
       }`}
     >
       {deleted ? "Vrati" : "Obriši"}
@@ -521,7 +582,11 @@ function DeleteRestoreButton({ item, kind, name, action, reload, setError }) {
 function GroupsTab() {
   const action = useAction();
   return (
-    <ListShell path="/api/admin/groups" placeholder="Pretraži po nazivu" statuses={DELETED_FILTER}>
+    <ListShell
+      path="/api/admin/groups"
+      placeholder="Pretraži po nazivu"
+      statuses={DELETED_FILTER}
+    >
       {(items, reload, setError) => (
         <table className="w-full">
           <thead>
@@ -540,12 +605,18 @@ function GroupsTab() {
                   <p className="font-medium">
                     {g.name}
                     {g.deleted_at && (
-                      <span className="ml-2 text-xs text-red-600">Obrisana {fmtDate(g.deleted_at)}</span>
+                      <span className="ml-2 text-xs text-red-600">
+                        Obrisana {fmtDate(g.deleted_at)}
+                      </span>
                     )}
                   </p>
-                  <p className="text-xs text-gray-400">Vlasnik: {g.owner_name ?? "–"}</p>
+                  <p className="text-xs text-gray-400">
+                    Vlasnik: {g.owner_name ?? "–"}
+                  </p>
                 </td>
-                <td className={`${TD} whitespace-nowrap`}>{fmtDate(g.created_at)}</td>
+                <td className={`${TD} whitespace-nowrap`}>
+                  {fmtDate(g.created_at)}
+                </td>
                 <td className={`${TD} text-right`}>{g.member_count}</td>
                 <td className={`${TD} text-right`}>{g.event_count}</td>
                 <td className={`${TD} text-right`}>
@@ -592,9 +663,15 @@ function EventsTab() {
                 <td className={TD}>
                   <p className="font-medium">
                     {e.title}
-                    {e.is_auto && <span className="ml-2 text-xs text-gray-400">automatsko</span>}
+                    {e.is_auto && (
+                      <span className="ml-2 text-xs text-gray-400">
+                        automatsko
+                      </span>
+                    )}
                     {e.deleted_at && (
-                      <span className="ml-2 text-xs text-red-600">Obrisano {fmtDate(e.deleted_at)}</span>
+                      <span className="ml-2 text-xs text-red-600">
+                        Obrisano {fmtDate(e.deleted_at)}
+                      </span>
                     )}
                   </p>
                   <p className="text-xs text-gray-400">
@@ -602,8 +679,12 @@ function EventsTab() {
                     {e.group_deleted && " (grupa obrisana)"}
                   </p>
                 </td>
-                <td className={`${TD} whitespace-nowrap`}>{fmtDate(e.starts_at, true)}</td>
-                <td className={`${TD} whitespace-nowrap`}>{STATUS_LABEL[e.status] ?? e.status}</td>
+                <td className={`${TD} whitespace-nowrap`}>
+                  {fmtDate(e.starts_at, true)}
+                </td>
+                <td className={`${TD} whitespace-nowrap`}>
+                  {STATUS_LABEL[e.status] ?? e.status}
+                </td>
                 <td className={`${TD} text-right`}>{e.yes_count}</td>
                 <td className={`${TD} text-right`}>
                   <DeleteRestoreButton
@@ -642,15 +723,25 @@ function AuditTab() {
           <tbody>
             {items.map((l) => (
               <tr key={l.id} className="border-b border-gray-100 last:border-0">
-                <td className={`${TD} whitespace-nowrap`}>{fmtDate(l.created_at, true)}</td>
+                <td className={`${TD} whitespace-nowrap`}>
+                  {fmtDate(l.created_at, true)}
+                </td>
                 <td className={TD}>
-                  {l.admin_name ?? <span className="text-gray-400">skripta</span>}
+                  {l.admin_name ?? (
+                    <span className="text-gray-400">skripta</span>
+                  )}
                 </td>
                 <td className={TD}>{ACTION_LABEL[l.action] ?? l.action}</td>
                 <td className={TD}>
-                  {l.details?.name || l.details?.display_name || l.details?.email || "–"}
+                  {l.details?.name ||
+                    l.details?.display_name ||
+                    l.details?.email ||
+                    "–"}
                   {l.details?.email && l.details?.display_name && (
-                    <span className="text-xs text-gray-400"> · {l.details.email}</span>
+                    <span className="text-xs text-gray-400">
+                      {" "}
+                      · {l.details.email}
+                    </span>
                   )}
                 </td>
               </tr>
