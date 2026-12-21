@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useAuth } from "../context/AuthContext";
 import DateTimeInput from "../components/DateTimeInput";
 import { useConfirm } from "../components/ConfirmDialog";
+import NotFoundState from "../components/NotFoundState";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -166,9 +167,25 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
     }
   }
   const [error, setError] = useState("");
+  const [gone, setGone] = useState(false); // druženje ne postoji ili ga korisnik više ne smije vidjeti
+
+  // Greška pri radnji. Kod 403/404 provjeri postoji li druženje još i je li dostupno,
+  // pa ili osvježi prikaz (npr. promijenjene ovlasti) ili prikaži "nije dostupno".
+  async function handleError(err) {
+    setError(err.message);
+    if (err.status !== 403 && err.status !== 404) return;
+    try {
+      setEvent(await api.get(`/api/events/${eventId}`));
+    } catch (e2) {
+      if ([400, 403, 404].includes(e2.status)) setGone(true);
+    }
+    onUpdate(); // osvježi listu u pozadini
+  }
 
   useEffect(() => {
     setLoading(true);
+    setGone(false);
+    setError("");
     Promise.all([
       api.get(`/api/events/${eventId}`),
       api.get(`/api/events/${eventId}/comments`),
@@ -179,7 +196,10 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
         setComments(cm);
         setVoters(vt);
       })
-      .catch((err) => setError(err.message))
+      .catch((err) => {
+        if ([400, 403, 404].includes(err.status)) setGone(true);
+        else setError(err.message);
+      })
       .finally(() => setLoading(false));
   }, [eventId]);
 
@@ -195,7 +215,7 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
       setVoters(vt);
       onUpdate(updated); // glasanje može promijeniti status, osvježi listu
     } catch (err) {
-      setError(err.message);
+      handleError(err);
     } finally {
       setVoting(false);
     }
@@ -210,7 +230,7 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
       setComments(updated);
       setNewComment("");
     } catch (err) {
-      setError(err.message);
+      handleError(err);
     }
   }
 
@@ -235,7 +255,7 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
       onDelete(eventId);
       onClose();
     } catch (err) {
-      setError(err.message);
+      handleError(err);
     }
   }
 
@@ -254,7 +274,7 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
           <div className="flex items-center justify-between p-5 border-b border-gray-100">
             <div className="min-w-0 pr-4">
               <h2 className="font-bold text-lg text-gray-900 leading-tight break-words">
-                {loading ? "Učitavanje…" : event?.title}
+                {loading ? "Učitavanje…" : gone ? "Druženje nije dostupno" : event?.title}
               </h2>
               {event?.is_auto ? (
                 <p className="text-xs text-gray-400 mt-0.5">
@@ -270,13 +290,15 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
               )}
             </div>
             <div className="flex items-center gap-3 shrink-0">
-              <button
-                onClick={handleShare}
-                className="text-sm text-blue-600 hover:text-blue-800 font-medium"
-              >
-                {copied ? "Kopirano ✓" : "Podijeli"}
-              </button>
-              {isCreator && (
+              {!gone && (
+                <button
+                  onClick={handleShare}
+                  className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                >
+                  {copied ? "Kopirano ✓" : "Podijeli"}
+                </button>
+              )}
+              {isCreator && !gone && (
                 <>
                   <button
                     onClick={() => setEditing(true)}
@@ -303,9 +325,18 @@ function EventDetail({ eventId, onClose, onUpdate, onDelete }) {
 
           {/* Sadržaj */}
           <div className="overflow-y-auto flex-1 p-5 space-y-5">
-            {error && <p className="text-red-600 text-sm">{error}</p>}
+            {error && !gone && <p className="text-red-600 text-sm">{error}</p>}
 
-            {!loading && event && (
+            {gone && (
+              <NotFoundState
+                title="Druženje nije dostupno"
+                message="Možda je obrisano, ili više nisi član grupe kojoj pripada. Provjeri link ili se vrati na popis."
+                actionLabel="Natrag na događaje"
+                onAction={onClose}
+              />
+            )}
+
+            {!loading && !gone && event && (
               <>
                 {/* Meta */}
                 <div className="text-sm text-gray-500 space-y-1">

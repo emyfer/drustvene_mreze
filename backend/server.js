@@ -4,6 +4,7 @@ const cors = require("cors");
 
 const passport = require("passport");
 const errorHandler = require("./middleware/error");
+const { apiLimiter } = require("./middleware/rateLimit");
 
 const authRouter = require("./routes/auth");
 const usersRouter = require("./routes/users");
@@ -19,8 +20,20 @@ const PORT = process.env.PORT || 5000;
 const isProd = process.env.NODE_ENV === "production";
 
 // ── Globalni middleware ───────────────────────────────────────────────────────
-app.use(cors());
+// Iza reverse proxyja (npr. Render) prava IP adresa dolazi iz X-Forwarded-For.
+// Bez toga bi rate limit brojao sve korisnike kao jednog. Broj proxyja se može
+// promijeniti s TRUST_PROXY (npr. 2, ili 0 za isključivanje).
+const trustProxy = process.env.TRUST_PROXY ?? (isProd ? "1" : "0");
+app.set("trust proxy", Number(trustProxy));
+
+app.use(errorHandler.requestId);
+app.use(cors({ exposedHeaders: ["X-Request-Id", "Retry-After"] }));
 app.use(express.json());
+
+// Health check (prije rate limita da ga monitoring ne troši)
+app.get("/api/health", (req, res) => res.json({ ok: true }));
+
+app.use(["/api", "/auth"], apiLimiter);
 
 // ── Rute ─────────────────────────────────────────────────────────────────────
 app.use(passport.initialize());
@@ -34,11 +47,28 @@ app.use("/api/tags", tagsRouter);
 // Tagovi na događajima i interesi dostupni i kroz /api prefiks bez /tags
 // (tagsRouter ih registrira pod /events/:eventId/tags i /interests/me)
 
-// Health check
-app.get("/api/health", (req, res) => res.json({ ok: true }));
-
-// ── Error handler mora biti zadnji ────────────────────────────────────────────
+// ── Nepoznata ruta (404) i error handler; moraju biti zadnji ──────────────────
+app.use(errorHandler.notFound);
 app.use(errorHandler);
+
+// ── Globalne greške izvan zahtjeva ────────────────────────────────────────────
+// Odbijeni promise koji nitko nije uhvatio: zabilježi, server nastavlja raditi.
+process.on("unhandledRejection", (reason) => {
+  const e = reason instanceof Error ? reason : new Error(String(reason));
+  console.error(
+    "[unhandledRejection]",
+    JSON.stringify({ code: e.code, message: e.message, stack: e.stack }),
+  );
+});
+// Nakon uncaughtException stanje procesa je nepouzdano: zabilježi i ugasi se uredno.
+// Nodemon (dev) ili platforma (prod) ponovno pokreću proces.
+process.on("uncaughtException", (err) => {
+  console.error(
+    "[uncaughtException]",
+    JSON.stringify({ code: err.code, message: err.message, stack: err.stack }),
+  );
+  process.exit(1);
+});
 
 startPushWorker();
 startAutoEventsWorker();

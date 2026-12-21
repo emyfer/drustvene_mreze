@@ -9,9 +9,10 @@ const pool = new Pool({
   ssl: process.env.NODE_ENV === 'production' || !isLocalDb ? { rejectUnauthorized: false } : false,
 });
 
+// Greška na neaktivnoj vezi (npr. restart baze) ne smije ugasiti server:
+// pool takvu vezu sam odbacuje i otvara novu pri sljedećem upitu.
 pool.on('error', (err) => {
-  console.error('Unexpected error on idle PostgreSQL client', err);
-  process.exit(-1);
+  console.error('[db] Greška na neaktivnoj vezi:', err.code || '', err.message);
 });
 
 module.exports = pool;

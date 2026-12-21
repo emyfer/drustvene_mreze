@@ -30,7 +30,7 @@ function GroupCard({ group, onClick }) {
 
 // ── Detail grupe (panel desno / modal) ────────────────────────────────────────
 
-function GroupDetail({ group, onClose, onLeave }) {
+function GroupDetail({ group, onClose, onLeave, onStale }) {
   const { user } = useAuth();
   const confirmDialog = useConfirm();
   const [members, setMembers] = useState([]);
@@ -39,11 +39,18 @@ function GroupDetail({ group, onClose, onLeave }) {
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
 
+  // Kod 403/404 grupa je možda obrisana ili je korisnik uklonjen, ili mu se promijenila uloga.
+  // Roditelj ponovno učita popis grupa pa zatvori detalje ili osvježi ulogu.
+  function handleError(err) {
+    setError(err.message);
+    if (err.status === 403 || err.status === 404) onStale(group);
+  }
+
   useEffect(() => {
     api
       .get(`/api/groups/${group.id}/members`)
       .then(setMembers)
-      .catch((err) => setError(err.message))
+      .catch(handleError)
       .finally(() => setLoading(false));
   }, [group.id]);
 
@@ -58,7 +65,7 @@ function GroupDetail({ group, onClose, onLeave }) {
       setMsg(`Pozivnica poslana korisniku @${invUsername.replace(/^@/, "")}!`);
       setInvUsername("");
     } catch (err) {
-      setError(err.message);
+      handleError(err);
     }
   }
 
@@ -84,7 +91,7 @@ function GroupDetail({ group, onClose, onLeave }) {
       onLeave(group.id);
       onClose();
     } catch (err) {
-      setError(err.message);
+      handleError(err);
     }
   }
 
@@ -103,7 +110,7 @@ function GroupDetail({ group, onClose, onLeave }) {
       onLeave(group.id);
       onClose();
     } catch (err) {
-      setError(err.message);
+      handleError(err);
     }
   }
 
@@ -121,7 +128,7 @@ function GroupDetail({ group, onClose, onLeave }) {
       await api.delete(`/api/groups/${group.id}/members/${m.id}`);
       setMembers((list) => list.filter((x) => x.id !== m.id));
     } catch (err) {
-      setError(err.message);
+      handleError(err);
     }
   }
 
@@ -401,6 +408,7 @@ export default function Groups() {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [notice, setNotice] = useState("");
 
   function loadGroups() {
     setLoading(true);
@@ -409,6 +417,26 @@ export default function Groups() {
       .then(setGroups)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
+  }
+
+  // Detalji grupe javili su 403/404: ponovno učitaj popis. Ako grupe više nema,
+  // zatvori detalje i objasni zašto, inače osvježi podatke (npr. promijenjenu ulogu).
+  async function handleStale(stale) {
+    try {
+      const fresh = await api.get("/api/groups");
+      setGroups(fresh);
+      const current = fresh.find((g) => g.id === stale.id);
+      if (current) {
+        setSelected(current);
+      } else {
+        setSelected(null);
+        setNotice(
+          `Grupa „${stale.name}” više nije dostupna: obrisana je ili si uklonjen iz nje.`,
+        );
+      }
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   useEffect(() => {
@@ -430,6 +458,18 @@ export default function Groups() {
       <InvitationsInbox onAccepted={loadGroups} />
 
       {loading && <p className="text-sm text-gray-400">Učitavanje…</p>}
+      {notice && (
+        <div className="flex items-start justify-between gap-3 mb-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm px-3 py-2">
+          <span>{notice}</span>
+          <button
+            onClick={() => setNotice("")}
+            className="text-amber-700 hover:text-amber-900 leading-none"
+            aria-label="Zatvori obavijest"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
       {!loading && !error && groups.length === 0 && (
         <p className="text-sm text-gray-400">
@@ -447,6 +487,7 @@ export default function Groups() {
         <GroupDetail
           group={selected}
           onClose={() => setSelected(null)}
+          onStale={handleStale}
           onLeave={(id) => setGroups((prev) => prev.filter((g) => g.id !== id))}
         />
       )}
