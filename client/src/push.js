@@ -22,6 +22,24 @@ async function currentSubscription() {
   return reg.pushManager.getSubscription();
 }
 
+const PROMPT_KEY = 'push_prompt_dismissed';
+
+export function isPushPromptDismissed() {
+  try {
+    return localStorage.getItem(PROMPT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function dismissPushPrompt() {
+  try {
+    localStorage.setItem(PROMPT_KEY, '1');
+  } catch {
+    // bez localStorage-a traka će se ponovno pojaviti, što nije kritično
+  }
+}
+
 // 'unsupported' | 'denied' | 'on' | 'off'
 export async function getPushState() {
   if (!pushSupported()) return 'unsupported';

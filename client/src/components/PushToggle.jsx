@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getPushState, enablePush, disablePush } from "../push";
+import { getPushState, enablePush, disablePush, dismissPushPrompt } from "../push";
 
 const HINTS = {
   unsupported:
@@ -21,6 +21,7 @@ export default function PushToggle() {
   async function toggle() {
     setBusy(true);
     setError("");
+    dismissPushPrompt(); // korisnik je sam odlučio, traka se više ne nudi
     try {
       if (state === "on") await disablePush();
       else await enablePush();
